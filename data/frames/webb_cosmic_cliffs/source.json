@@ -1,0 +1,32 @@
+{
+  "title": "NIRCam Image of the Cosmic Cliffs in Carina",
+  "credit": "NASA, ESA, CSA, and STScI",
+  "source_page": "https://esawebb.org/images/weic2205a/",
+  "archive_for_more_images": "https://esawebb.org/images/",
+  "download_url": "https://esawebb.org/media/archives/images/original/weic2205a.tif",
+  "original_file": "../../originals/webb_cosmic_cliffs/weic2205a.tif",
+  "original_dimensions": [
+    14575,
+    8441
+  ],
+  "original_sha256": "591c5b9f712816805c3dc4a6ff17844bbb41b27cd455a9ca3f85e0c53c24beed",
+  "prepared_file": "frame_000000.ppm",
+  "prepared_dimensions": [
+    14528,
+    8384
+  ],
+  "prepared_bytes": 365408274,
+  "pixel_count": 121802752,
+  "pixel_ratio_vs_1408_square": 61.4400826446281,
+  "processing": "RGB8 P6 PPM; center crop x=23, y=28, width=14528, height=8384; no resizing. Dimensions divisible by default tile size 64.",
+  "gaze": {
+    "synthetic": true,
+    "gx": 7264,
+    "gy": 4192,
+    "coordinate_system": "zero-based pixels from top-left of prepared image; x right, y down",
+    "method": "fixed center fixation, not recorded human eye tracking",
+    "timestamp_ns": 0,
+    "timestamp_note": "synthetic static-image placeholder, not a capture time"
+  },
+  "benchmark_note": "Large-input stress test. Content differs from Aria footage; pixel ratio is not predicted speedup. Compare serial and parallel runtime on this same input."
+}
