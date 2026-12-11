@@ -8,7 +8,7 @@ structure SeqBaseline =
 struct
     (*define parameters and their types*)
     type parameters = {n: int, s_min: int, s_max: int, b: int, r: int,                     
-                        tau: real, alpha: real, gaze: (int * int) option}
+                        tau0: real, alpha: real, gaze: (int * int) option}
 
     (*define result type*)
     type res = {leafcount: int, xVals: int array, yVals: int array, sizeVals: int array,
@@ -79,8 +79,6 @@ struct
     (* SECOND PASS / MERGE *)
     fun calc_parent_hist (p: parameters) (h_0: int array) : int array array =
         let
-                type parameters = {n: int, s_min: int, s_max: int, b: int, r: int,                     
-                        tau: real, alpha: real, gaze: (int * int) option}
             val {n, s_min, b, s_max,  ...} = p
             (* using a pyramid structure for the histogram levels where each level represents squares
             of a given size, from s_min for h_0 to n for h_{num_levels}*)
@@ -117,10 +115,7 @@ struct
     (* DEPTH FIRST [z-order search]*)
     fun pick_leaves (p: parameters) (pyr: int array array) (c_log: real array) : int * int array * int array * int array = 
         let
-                type parameters = {n: int, s_min: int, s_max: int, b: int, r: int,                     
-                        tau: real, alpha: real, gaze: (int * int) option}
-
-            val {n, s_min, s_max, b, r, tau, alpha, gaze, ...} = p
+            val {n, s_min, s_max, b, r, tau0, alpha, gaze, ...} = p
             val num_levels = intLog2 (n div s_min) + 1
             val max_count = (n div s_min) * (n div s_min) (*case where every s_min square chosen*)
             val xs = Array.array (max_count, 0)
@@ -144,7 +139,7 @@ struct
                     (* split rule; short circuit entropy calculations*)
                     val split = size > s_min andalso (size > s_max orelse 
                         entropy (c_log, b, Array.sub(pyr, l), b_y * blocksPerSide + b_x, size)
-                         > tau * (1.0 + alpha * (gazeDist n gaze (x, y, size))))
+                         > tau0 * (1.0 + alpha * (gazeDist n gaze (x, y, size))))
                 in 
                     if split then (visit (l - 1, 2 * b_y, 2 * b_x);        
                                     visit (l - 1, 2 * b_y,2 * b_x + 1);    
@@ -212,7 +207,7 @@ struct
     val n = 256
     val img = Word8Array.array (n * n, 0w128)
     val p = { n = n, s_min = 8, s_max = 128, b = 32, r = 8
-            , tau = 1.0, alpha = 1.0, gaze = SOME (100, 100) }
+            , tau0 = 1.0, alpha = 1.0, gaze = SOME (100, 100) }
     val res = SeqBaseline.driver p img
   in
     print ("leaves: " ^ Int.toString (#leafcount res) ^ "\n")

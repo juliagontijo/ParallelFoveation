@@ -17,8 +17,6 @@ struct
     fun toReal s = case Real.fromString s of SOME x => x | NONE => raise Fail ("not a number: " ^ s)
     (* sequential loop: f lo, f (lo+1), ..., f (hi-1) *)
     fun loop (lo, hi) f = if lo >= hi then () else (f lo; loop (lo + 1, hi) f)
-
-    (* IMAGE PARSER *)
     
     (* CHECK RESULT *)
 

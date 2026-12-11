@@ -25,43 +25,12 @@ val grain = 4096     (* pixels: below this, count sequentially *)
 (* sequential loop: f lo, f (lo+1), ..., f (hi-1) *)
 fun loop (lo, hi) f = if lo >= hi then () else (f lo; loop (lo + 1, hi) f)
 
-(* ---------------- image ---------------- *)
+(* ---------------- input image + output ---------------- *)
 
-type image = {w : int, h : int, c : int, px : Word8Vector.vector}   (* row-major, c channels *)
-
-fun channel ({w, c, px, ...} : image) (x, y, k) =
-  Word8.toInt (Word8Vector.sub (px, (y * w + x) * c + k))
-
-(* brightness used by the split rule, computed on the fly: no grayscale copy of the image *)
-fun bright (img : image) (x, y) =
-  if #c img = 1 then channel img (x, y, 0)
-  else (299 * channel img (x, y, 0) + 587 * channel img (x, y, 1)
-        + 114 * channel img (x, y, 2)) div 1000
-
-fun readImage file : image =
-  let
-    val ins = BinIO.openIn file
-    val b = BinIO.inputAll ins before BinIO.closeIn ins
-    val pos = ref 0
-    fun ch () = Char.chr (Word8.toInt (Word8Vector.sub (b, !pos)))
-    fun skip () =
-      if Char.isSpace (ch ()) then (pos := !pos + 1; skip ())
-      else if ch () = #"#" then (while ch () <> #"\n" do pos := !pos + 1; skip ())
-      else ()
-    fun token () =
-      let val _ = skip ()
-          val start = !pos
-          val _ = while not (Char.isSpace (ch ())) do pos := !pos + 1
-      in Byte.unpackStringVec (Word8VectorSlice.slice (b, start, SOME (!pos - start))) end
-    val c = case token () of "P5" => 1 | "P6" => 3 | _ => raise Fail "need binary PGM (P5) or PPM (P6)"
-    val w = valOf (Int.fromString (token ()))
-    val h = valOf (Int.fromString (token ()))
-    val _ = token ()                (* maxval, assumed 255 *)
-    val _ = pos := !pos + 1         (* one whitespace byte before pixel data *)
-  in
-    {w = w, h = h, c = c,
-     px = Word8VectorSlice.vector (Word8VectorSlice.slice (b, !pos, SOME (w * h * c)))}
-  end
+type image = Image.image (* row-major, c channels *)     
+val channel = Image.channel
+val bright = Image.bright
+val writeOut = Image.writeOut
 
 (* ---------------- histogram + entropy ---------------- *)
 
@@ -167,20 +136,6 @@ fun tokens img (leaves : (int * int * int) vector) =
     out
   end
 
-(* ---------------- output ---------------- *)
-
-fun i32 i = Word8Vector.fromList (List.map Word8.fromInt [i, i div 256, i div 65536, i div 16777216])
-
-fun writeOut file (img : image) leaves toks =
-  let val out = BinIO.openOut file
-      fun put v = BinIO.output (out, v)
-  in
-    List.app (put o i32) [#w img, #h img, #c img, Vector.length leaves, r];
-    Vector.appi (fn (i, (x, y, s)) =>
-                   (List.app (put o i32) [x, y, s]; put (Array.sub (toks, i)))) leaves;
-    BinIO.closeOut out
-  end
-
 (* ---------------- main ---------------- *)
 
 fun toInt s = valOf (Int.fromString s)
@@ -193,7 +148,7 @@ fun main args =
         [input, out] => (input, out, NONE)
       | [input, out, gx, gy] => (input, out, if toInt gx < 0 then NONE else SOME (toInt gx, toInt gy))
       | _ => raise Fail "incorrect usage"
-    val img = readImage inF
+    val img =  Image.readImage inF
     val _ = if #w img mod smax <> 0 orelse #h img mod smax <> 0
             then raise Fail ("width and height must be multiples of " ^ Int.toString smax)
             else ()
@@ -204,7 +159,7 @@ fun main args =
     val toks = tokens img leaves
     val t2 = Time.now ()
 
-    val _ = writeOut outF img leaves toks
+    val _ = writeOut outF img leaves toks r
   in 
     print("leaves " ^ Int.toString (Vector.length leaves)
            ^ "  tree " ^ ms (t0, t1) ^ " ms  tokens " ^ ms (t1, t2) ^ " ms\n")
