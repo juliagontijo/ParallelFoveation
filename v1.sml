@@ -1,13 +1,16 @@
 (* v1.sml -- naive top-down parallel quadtree tokenizer (MaPLe)
 
-   build:  mpl -output v1 v1.mlb      (v1.mlb pulls in the ForkJoin library)
-   run:    ./v1 @mpl procs 8 -- frame.ppm out.bin [gx gy]      (gx gy = -1 -1 means no gaze)
+   build:  make (driver in main.mlb)
+   run:    ./main @mpl procs 8 -- v1 frame.ppm out.bin [gx gy]      (gx gy = -1 -1 means no gaze)
 
    Input : binary PPM (P6, color) or PGM (P5, gray). Width and height must be multiples of smax.
            (Aria RGB is 1408 x 1408 = 22 x 22 tiles of 64.)
    Output: [w, h, c, numLeaves, r]  then per leaf  [x, y, s, r*r*c token bytes]
            (ints are 32-bit little-endian; tiles in row-major order, Z-order inside a tile)
 *)
+
+structure V1 =
+struct
 
 (* ---------------- parameters ---------------- *)
 
@@ -181,26 +184,29 @@ fun writeOut file (img : image) leaves toks =
 (* ---------------- main ---------------- *)
 
 fun toInt s = valOf (Int.fromString s)
-
-val (inFile, outFile, gaze) =
-  case CommandLine.arguments () of
-    [inp, out] => (inp, out, NONE)
-  | [inp, out, gx, gy] => (inp, out, if toInt gx < 0 then NONE else SOME (toInt gx, toInt gy))
-  | _ => raise Fail "usage: v1 in.ppm out.bin [gx gy]"
-
-val img = readImage inFile
-val _ = if #w img mod smax <> 0 orelse #h img mod smax <> 0
-        then raise Fail ("width and height must be multiples of " ^ Int.toString smax)
-        else ()
-
-val t0 = Time.now ()
-val leaves = Vector.fromList (buildTiles img gaze)
-val t1 = Time.now ()
-val toks = tokens img leaves
-val t2 = Time.now ()
-
-val _ = writeOut outFile img leaves toks
-
 fun ms (a, b) = LargeInt.toString (Time.toMilliseconds (Time.- (b, a)))
-val _ = print ("leaves " ^ Int.toString (Vector.length leaves)
-               ^ "  tree " ^ ms (t0, t1) ^ " ms  tokens " ^ ms (t1, t2) ^ " ms\n")
+
+fun main args = 
+  let
+    val (inF, outF, g) = 
+      case args of 
+        [input, out] => (input, out, NONE)
+      | [input, out, gx, gy] => (input, out, if toInt gx < 0 then NONE else SOME (toInt gx, toInt gy))
+      | _ => raise Fail "incorrect usage"
+    val img = readImage inF
+    val _ = if #w img mod smax <> 0 orelse #h img mod smax <> 0
+            then raise Fail ("width and height must be multiples of " ^ Int.toString smax)
+            else ()
+
+    val t0 = Time.now ()
+    val leaves = Vector.fromList (buildTiles img g)
+    val t1 = Time.now ()
+    val toks = tokens img leaves
+    val t2 = Time.now ()
+
+    val _ = writeOut outF img leaves toks
+  in 
+    print("leaves " ^ Int.toString (Vector.length leaves)
+           ^ "  tree " ^ ms (t0, t1) ^ " ms  tokens " ^ ms (t1, t2) ^ " ms\n")
+  end
+end 

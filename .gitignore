@@ -1,1 +1,4 @@
 data/frames/**/*.ppm
+.DS_Store
+data/.DS_Store
+data/frames/.DS_Store
