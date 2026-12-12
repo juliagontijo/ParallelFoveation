@@ -3,7 +3,7 @@
    build:  make (driver in main.mlb)
    run:    ./main @mpl procs 8 -- v1 frame.ppm out.bin [gx gy]      (gx gy = -1 -1 means no gaze)
 
-   Input : binary PPM (P6, color) or PGM (P5, gray). Width and height must be multiples of smax.
+   Input : binary PPM (P6, color) or PGM (P5, gray). Width and height must be multiples of s_max.
            (Aria RGB is 1408 x 1408 = 22 x 22 tiles of 64.)
    Output: [w, h, c, numLeaves, r]  then per leaf  [x, y, s, r*r*c token bytes]
            (ints are 32-bit little-endian; tiles in row-major order, Z-order inside a tile)
@@ -14,12 +14,12 @@ struct
 
 (* ---------------- parameters ---------------- *)
 
-val smin  = 8        (* smallest square side *)
-val smax  = 64       (* tile side: the image is a grid of these, each one its own quadtree *)
+val s_min  = 8        (* smallest square side *)
+val s_max  = 64       (* tile side: the image is a grid of these, each one its own quadtree *)
 val bins  = 16       (* histogram bins *)
 val tau0  = 2.0      (* base entropy threshold, in bits (max is log2 bins) *)
 val alpha = 3.0      (* gaze strength; 0.0 turns gaze off *)
-val r     = 2        (* token = r x r average-pooled patch per channel; needs smin >= r *)
+val r     = 2        (* token = r x r average-pooled patch per channel; needs s_min >= r *)
 val grain = 4096     (* pixels: below this, count sequentially *)
 
 (* sequential loop: f lo, f (lo+1), ..., f (hi-1) *)
@@ -57,7 +57,7 @@ fun histogram img (x, y, s) = histRows img (x, s) (y, y + s)
 fun log2 v = Math.ln v / Math.ln 2.0
 
 (* shared table T[k] = k log2 k, so every version computes bit-identical entropy *)
-val T = Vector.tabulate (smax * smax + 1, fn k => if k = 0 then 0.0 else real k * log2 (real k))
+val T = Vector.tabulate (s_max * s_max + 1, fn k => if k = 0 then 0.0 else real k * log2 (real k))
 
 fun entropy hist total =
   log2 (real total) - Array.foldl (fn (k, acc) => acc + Vector.sub (T, k)) 0.0 hist / real total
@@ -80,9 +80,9 @@ fun busy img gaze sq =
 
 (* ---------------- V1: top-down recursion ---------------- *)
 
-(* every square here is <= smax, so the split rule is just: big enough and busy *)
+(* every square here is <= s_max, so the split rule is just: big enough and busy *)
 fun build img gaze (sq as (_, _, s)) : (int * int * int) list =
-  if s > smin andalso busy img gaze sq then splitPar img gaze sq
+  if s > s_min andalso busy img gaze sq then splitPar img gaze sq
   else [sq]
 
 and splitPar img gaze (x, y, s) =
@@ -97,12 +97,12 @@ and splitPar img gaze (x, y, s) =
     a @ b @ c @ d      (* TL, TR, BL, BR  =>  leaves come out in Z-order *)
   end
 
-(* the image is a cols x rows grid of smax tiles: build them all in parallel *)
+(* the image is a cols x rows grid of s_max tiles: build them all in parallel *)
 fun buildTiles (img : image) gaze =
   let
-    val cols = #w img div smax
-    val rows = #h img div smax
-    fun tile i = build img gaze ((i mod cols) * smax, (i div cols) * smax, smax)
+    val cols = #w img div s_max
+    val rows = #h img div s_max
+    fun tile i = build img gaze ((i mod cols) * s_max, (i div cols) * s_max, s_max)
     fun range (lo, hi) =
       if hi - lo = 1 then tile lo
       else let val mid = (lo + hi) div 2
@@ -149,8 +149,8 @@ fun main args =
       | [input, out, gx, gy] => (input, out, if toInt gx < 0 then NONE else SOME (toInt gx, toInt gy))
       | _ => raise Fail "incorrect usage"
     val img =  Image.readImage inF
-    val _ = if #w img mod smax <> 0 orelse #h img mod smax <> 0
-            then raise Fail ("width and height must be multiples of " ^ Int.toString smax)
+    val _ = if #w img mod s_max <> 0 orelse #h img mod s_max <> 0
+            then raise Fail ("width and height must be multiples of " ^ Int.toString s_max)
             else ()
 
     val t0 = Time.now ()

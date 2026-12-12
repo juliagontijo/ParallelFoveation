@@ -2,12 +2,14 @@
  * calc_small_sq_hist   : histogram for every s_min x s_min block
  * calc_parent_hist     : parent histogram = sum of children
  * pick_leaves          : top-down DFS w/  split rule (Z-order output)
- * avg_leaves           : average each leaf's pixels down to r x r *)
+ * avg_leaves           : average each leaf's pixels down to r x r 
+ 
+ to run:  ./main baseline frame.ppm out.bin [gx gy] [s_min=8 s_max=64 bins=16 tau0=2.0 alpha=3.0 r=2]*)
 
 structure SeqBaseline = 
 struct
     (*define parameters and their types*)
-    type parameters = {n: int, s_min: int, s_max: int, b: int, r: int,                     
+    type parameters = {w: int, h: int, s_min: int, s_max: int, b: int, r: int,
                         tau0: real, alpha: real, gaze: (int * int) option}
 
     (*define result type*)
@@ -38,37 +40,41 @@ struct
             log2 myT - (bin_sum (0, 0.0) / myT)
         end
     
-    (* gaze divided by n to make effect independent of image size*)
-    fun gazeDist n gaze (x, y, size) : real = 
-        case gaze of
-        NONE => 0.0
-        | SOME (gx, gy) => 
-            (* the gaze point is either below, within, or above our curr square in either dimension*)
-            let 
-                val dx = Int.max(Int.max(x-gx, gx-(x+size-1)), 0)
-                val dy = Int.max(Int.max(y-gy, gy-(y+size-1)), 0)
-            in
-                Math.sqrt(real (dx*dx + dy*dy)) / (real n)
-            end
+    (* gaze distance: euclidean, gaze to nearest point of the square (0 if inside) *)
+    fun gazeDist (gx, gy) (x, y, size) : real =
+        (* the gaze point is either below, within, or above our curr square in either dimension*)
+        let
+            val dx = Int.max(Int.max(x-gx, gx-(x+size-1)), 0)
+            val dy = Int.max(Int.max(y-gy, gy-(y+size-1)), 0)
+        in
+            Math.sqrt(real (dx*dx + dy*dy))
+        end
+
+    (* same split threshold as v1's *)
+    fun threshold (p: parameters) sq =
+        case #gaze p of
+          NONE => #tau0 p
+        | SOME g => #tau0 p * (1.0 + #alpha p * gazeDist g sq / real (Int.max (#w p, #h p)))
     
     (* FIRST PASS *)
     (*compute histograms at the smallest level: block size s_min x s_min*)
-    (* index: (b_y * blocksPerSide + b_x) * b + bin *)
-    fun calc_small_sq_hist (p: parameters) (img: Word8Array.array) : int array  = 
-        let 
-            val {n, s_min, b, ...} = p
-            val blocksPerSide = n div s_min
+    (* index: (b_y * blocksWide + b_x) * b + bin *)
+    fun calc_small_sq_hist (p: parameters) (img: Image.image) : int array  =
+        let
+            val {w, h, s_min, b, ...} = p
+            val blocksWide = w div s_min
+            val blocksHigh = h div s_min
             (* total bins: num squares * bins per square*)
-            val hists = Array.array (blocksPerSide*blocksPerSide*b, 0)
-        in 
-            loop (0,n) (fn y =>
-                loop (0, n) (fn x =>
-                    (*look at every pixel's value and bin it*)
+            val hists = Array.array (blocksWide*blocksHigh*b, 0)
+        in
+            loop (0, h) (fn y =>
+                loop (0, w) (fn x =>
+                    (*look at every pixel's brightness (gray, or weighted RGB) and bin it*)
                     let
-                        val myBin = Word8.toInt(Word8Array.sub (img, y*n+x)) * b div 256
+                        val myBin = Image.bright img (x, y) * b div 256
                         val b_y = y div s_min
                         val b_x = x div s_min
-                        val index = (b_y * blocksPerSide + b_x) * b + myBin
+                        val index = (b_y * blocksWide + b_x) * b + myBin
                     in
                         Array.update(hists, index, Array.sub(hists, index)+1)
                         (*increment bin count*)
@@ -79,30 +85,31 @@ struct
     (* SECOND PASS / MERGE *)
     fun calc_parent_hist (p: parameters) (h_0: int array) : int array array =
         let
-            val {n, s_min, b, s_max,  ...} = p
+            val {w, h, s_min, b, s_max,  ...} = p
             (* using a pyramid structure for the histogram levels where each level represents squares
-            of a given size, from s_min for h_0 to n for h_{num_levels}*)
-            val num_levels = intLog2 (n div s_min) + 1
+            of a given size, from s_min for h_0 to s_max (the tiles) for the top level*)
+            val num_levels = intLog2 (s_max div s_min) + 1
             (* each level is an array of ints*)
             val pyr = Array.array (num_levels, h_0)
 
             fun build l = 
                 (*four squares merge to one, halving blocks-per-side dimensions at each level*)
                 let 
-                    val blocksPerSide = (n div s_min) div (pow2 l)
-                    val childBPS = blocksPerSide*2
+                    val blocksWide = (w div s_min) div (pow2 l)
+                    val blocksHigh = (h div s_min) div (pow2 l)
+                    val childWide = blocksWide*2
                     val children_hist = Array.sub(pyr, l - 1)
-                    val h_l = Array.array (blocksPerSide*blocksPerSide*b, 0)
+                    val h_l = Array.array (blocksWide*blocksHigh*b, 0)
                 in
-                    loop (0, blocksPerSide) (fn b_y =>
-                        loop (0, blocksPerSide) (fn b_x => 
+                    loop (0, blocksHigh) (fn b_y =>
+                        loop (0, blocksWide) (fn b_x => 
                             loop (0, b) (fn bin => 
                                 (* for every block at level l, calc bin values from children*)
                                 let
                                     fun ch d_y d_x =
-                                        Array.sub (children_hist, ((2 * b_y + d_y) * childBPS + (2 * b_x + d_x)) * b + bin)
+                                        Array.sub (children_hist, ((2 * b_y + d_y) * childWide + (2 * b_x + d_x)) * b + bin)
                                 in
-                                    Array.update (h_l, (b_y * blocksPerSide + b_x) * b + bin,
+                                    Array.update (h_l, (b_y * blocksWide + b_x) * b + bin,
                                             ch 0 0 + ch 0 1 + ch 1 0 + ch 1 1)
                                 end)));
                     Array.update (pyr, l, h_l)
@@ -112,12 +119,12 @@ struct
             pyr
         end
 
-    (* DEPTH FIRST [z-order search]*)
+    (* DEPTH FIRST [z-order search], one quadtree per s_max tile, tiles in row-major order*)
     fun pick_leaves (p: parameters) (pyr: int array array) (c_log: real array) : int * int array * int array * int array = 
         let
-            val {n, s_min, s_max, b, r, tau0, alpha, gaze, ...} = p
-            val num_levels = intLog2 (n div s_min) + 1
-            val max_count = (n div s_min) * (n div s_min) (*case where every s_min square chosen*)
+            val {w, h, s_min, s_max, b, ...} = p
+            val num_levels = intLog2 (s_max div s_min) + 1
+            val max_count = (w div s_min) * (h div s_min) (*case where every s_min square chosen*)
             val xs = Array.array (max_count, 0)
             val ys = Array.array (max_count, 0)
             val sizes = Array.array (max_count, 0)
@@ -135,11 +142,11 @@ struct
                     val size = s_min * pow2 l 
                     val x = b_x * size
                     val y = b_y * size
-                    val blocksPerSide = (n div s_min) div pow2 l
-                    (* split rule; short circuit entropy calculations*)
-                    val split = size > s_min andalso (size > s_max orelse 
-                        entropy (c_log, b, Array.sub(pyr, l), b_y * blocksPerSide + b_x, size)
-                         > tau0 * (1.0 + alpha * (gazeDist n gaze (x, y, size))))
+                    val blocksWide = (w div s_min) div pow2 l
+                    (* split rule; short circuit entropy calculations *)
+                    val split = size > s_min andalso
+                        entropy (c_log, b, Array.sub(pyr, l), b_y * blocksWide + b_x, size)
+                         > threshold p (x, y, size)
                 in 
                     if split then (visit (l - 1, 2 * b_y, 2 * b_x);        
                                     visit (l - 1, 2 * b_y,2 * b_x + 1);    
@@ -148,7 +155,8 @@ struct
                     else ret_square (x, y, size)
                 end
         in 
-            visit (num_levels - 1, 0, 0);
+            loop (0, h div s_max) (fn t_y =>
+                loop (0, w div s_max) (fn t_x => visit (num_levels - 1, t_y, t_x)));
             (!count, xs, ys, sizes)
         end
     (*compute split rule for each square*)
@@ -156,10 +164,13 @@ struct
             (*averaging each leaf directly*)
 
     (* CREATE TOKENS *)
-    fun avg_leaves (p: parameters) (img: Word8Array.array) (num, xs, ys, sizes) : Word8Array.array =
+    (* leaf i owns bytes [i*per, (i+1)*per), per = r*r*c: cell by cell (row-major), then channel, like v1 *)
+    fun avg_leaves (p: parameters) (img: Image.image) (num, xs, ys, sizes) : Word8Array.array =
         let
-            val {n, s_min, b, r,  ...} = p
-            val tok = Word8Array.array (num * r * r, 0w0)
+            val {r,  ...} = p
+            val c = #c img
+            val per = r * r * c
+            val tok = Word8Array.array (num * per, 0w0)
         in
             loop (0, num) (fn i =>
                 let
@@ -167,23 +178,24 @@ struct
                     val y = Array.sub (ys, i)
                     val f = Array.sub (sizes, i) div r
                 in 
-                    loop (0, r) (fn t_y => 
-                        loop (0, r) (fn t_x => 
-                            let
-                                val sum = ref 0
-                            in
-                                loop (0, f) (fn d_y =>
-                                    loop (0, f) (fn d_x => 
-                                        sum := !sum + Word8.toInt (Word8Array.sub (img, (y + t_y * f + d_y) * n + (x + t_x * f + d_x))))); 
-                                Word8Array.update (tok, i * r * r + t_y * r + t_x,
-                                   Word8.fromInt (!sum div (f * f)))
-                            end))
+                    loop (0, r) (fn t_y =>
+                        loop (0, r) (fn t_x =>
+                            loop (0, c) (fn ch =>
+                                let
+                                    val sum = ref 0
+                                in
+                                    loop (0, f) (fn d_y =>
+                                        loop (0, f) (fn d_x =>
+                                            sum := !sum + Image.channel img (x + t_x * f + d_x, y + t_y * f + d_y, ch)));
+                                    Word8Array.update (tok, i * per + (t_y * r + t_x) * c + ch,
+                                       Word8.fromInt (!sum div (f * f)))
+                                end)))
                 end
             );
             tok
         end
-    
-    fun driver (p: parameters) (img: Word8Array.array) : res = 
+
+    fun driver (p: parameters) (img: Image.image) : res =
         let
             val c_log = precalc_c_log (#s_max p * #s_max p) 
             (*initial histograms at level 0 s_min x s_min*)
@@ -195,19 +207,42 @@ struct
         in 
             {leafcount = num, xVals = xs, yVals = ys, sizeVals = sizes, tokens = tokens}
         end
-end 
 
-(* ---------- smoke test: flat 256x256 image ----------
- * Entropy is 0 everywhere, so only the s_max rule splits: the 256 root
- * splits once into four 128x128 leaves. Expect "leaves: 4". *)
+    fun ms (a, b) = LargeInt.toString (Time.toMilliseconds (Time.- (b, a)))
+
+    (* read the frame, run the driver, write v1's .bin format through Image.writeOut *)
+    fun main argv =
+        let
+            val {inFile, outFile, gaze, params = q} = Image.args "baseline" argv
+            val img = Image.readImage inFile
+            val p = {w = #w img, h = #h img, s_min = #s_min q, s_max = #s_max q, b = #bins q,
+                     r = #r q, tau0 = #tau0 q, alpha = #alpha q, gaze = gaze}
+            val t0 = Time.now ()
+            val {leafcount, xVals, yVals, sizeVals, tokens} = driver p img
+            val t1 = Time.now ()
+            val per = #r q * #r q * #c img
+            val leaves = Vector.tabulate (leafcount, fn i =>
+                            (Array.sub (xVals, i), Array.sub (yVals, i), Array.sub (sizeVals, i)))
+            val toks = Array.tabulate (leafcount, fn i =>
+                            Word8ArraySlice.vector (Word8ArraySlice.slice (tokens, i * per, SOME per)))
+        in
+            Image.writeOut outFile img leaves toks (#r q);
+            print ("leaves " ^ Int.toString leafcount ^ "  total " ^ ms (t0, t1) ^ " ms\n")
+        end
+end
+
+
+(* ---------- smoke test: flat 256x256 image  (./main baseline-test) ----------
+ * Entropy is 0 everywhere, so nothing splits: the image is four 128x128 tiles
+ * and each one is a single leaf. Expect "leaves: 4". *)
 structure SeqBaselineTest =
 struct
   fun main (_ : string list) =
   let
     val n = 256
-    val img = Word8Array.array (n * n, 0w128)
-    val p = { n = n, s_min = 8, s_max = 128, b = 32, r = 8
-            , tau0 = 1.0, alpha = 1.0, gaze = SOME (100, 100) }
+    val img : Image.image = {w = n, h = n, c = 1, px = Word8Vector.tabulate (n * n, fn _ => 0w128)}
+    val p = { w = n, h = n, s_min = 8, s_max = 128, b = 32, r = 8,
+        tau0 = 1.0, alpha = 1.0, gaze = SOME (100, 100) }
     val res = SeqBaseline.driver p img
   in
     print ("leaves: " ^ Int.toString (#leafcount res) ^ "\n")

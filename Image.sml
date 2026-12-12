@@ -61,9 +61,9 @@ struct
     fun args prog argv =
         let
             val usage = "usage: main " ^ prog
-                        ^ " frame.ppm out.bin [gx gy] [smin=8 smax=64 bins=16 tau0=2.0 alpha=3.0 r=2]"
+                        ^ " frame.ppm out.bin [gx gy] [s_min=8 s_max=64 bins=16 tau0=2.0 alpha=3.0 r=2]"
             val (opts, pos) = List.partition (fn a => CharVector.exists (fn ch => ch = #"=") a) argv
-            val known = ["smin", "smax", "bins", "tau0", "alpha", "r"]
+            val known = ["s_min", "s_max", "bins", "tau0", "alpha", "r"]
             val _ = List.app (fn a =>
                         let val key = hd (String.fields (fn ch => ch = #"=") a)
                         in if List.exists (fn k => k = key) known then ()

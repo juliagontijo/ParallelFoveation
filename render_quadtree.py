@@ -81,8 +81,8 @@ def main():
     out.save(a.out)
 
     counts = Counter(s for _, _, s in leaves)
-    smin = min(counts)
-    print(f"frame {w}x{h}, {len(leaves)} leaves  (uniform {smin}px grid would be {(w // smin) * (h // smin)})")
+    s_min = min(counts)
+    print(f"frame {w}x{h}, {len(leaves)} leaves  (uniform {s_min}px grid would be {(w // s_min) * (h // s_min)})")
     for s in sorted(counts):
         print(f"  {s:4d}px: {counts[s]}")
     print(f"wrote {a.out}  ({2 * W + 16}x{H}, scale {k:.3f})")
