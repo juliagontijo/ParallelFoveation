@@ -1,7 +1,7 @@
 (*Image.sml: image preprocessing*)
 structure Image  = 
 struct
-    (* helpers *)
+    (* HELPERS *)
     fun toInt s = case Int.fromString s of SOME i => i | NONE => raise Fail ("not an integer: " ^ s)
     fun toReal s = case Real.fromString s of SOME v => v | NONE => raise Fail ("not a number: " ^ s)
 
@@ -15,7 +15,7 @@ struct
     else (299 * channel img (x, y, 0) + 587 * channel img (x, y, 1)
             + 114 * channel img (x, y, 2)) div 1000
 
-    (* parse image data *)
+    (* PARSE IMAGE DATA *)
     fun readImage file : image =
     let
         val ins = BinIO.openIn file
@@ -41,7 +41,7 @@ struct
             (Word8VectorSlice.slice (b, !pos, SOME (w * h * c)))}
     end
 
-    (* output construction *)
+    (* CONSTRUCT OUTPUT *)
 
     fun i32 i = Word8Vector.fromList (List.map Word8.fromInt [i, i div 256, i div 65536, i div 16777216])
 
@@ -55,6 +55,7 @@ struct
             BinIO.closeOut out
         end
 
+    (* PROCESS PARAMS *)
     type parameters = {s_min: int, s_max: int, bins: int, tau0: real, alpha: real, r: int}
     val defaults : parameters = {s_min = 8, s_max = 64, bins = 16, tau0 = 2.0, alpha = 3.0, r = 2}
 

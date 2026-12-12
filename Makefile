@@ -8,5 +8,7 @@ lib:
 
 clean:
 	rm -f main
-
+cleanbin: 
+	rm -f *.bin
+	
 .PHONY: lib clean

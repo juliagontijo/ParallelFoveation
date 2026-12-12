@@ -143,23 +143,20 @@ fun ms (a, b) = LargeInt.toString (Time.toMilliseconds (Time.- (b, a)))
 
 fun main args = 
   let
-    val (inF, outF, g) = 
-      case args of 
-        [input, out] => (input, out, NONE)
-      | [input, out, gx, gy] => (input, out, if toInt gx < 0 then NONE else SOME (toInt gx, toInt gy))
-      | _ => raise Fail "incorrect usage"
-    val img =  Image.readImage inF
+    val {inFile, outFile, gaze, params = q} = Image.args "v1" args
+    val img = Image.readImage inFile
+    val p = {w = #w img, h = #h img, s_min = #s_min q, s_max = #s_max q, b = #bins q,
+              r = #r q, tau0 = #tau0 q, alpha = #alpha q, gaze = gaze}
     val _ = if #w img mod s_max <> 0 orelse #h img mod s_max <> 0
             then raise Fail ("width and height must be multiples of " ^ Int.toString s_max)
             else ()
-
     val t0 = Time.now ()
-    val leaves = Vector.fromList (buildTiles img g)
+    val leaves = Vector.fromList (buildTiles img gaze)
     val t1 = Time.now ()
     val toks = tokens img leaves
     val t2 = Time.now ()
 
-    val _ = writeOut outF img leaves toks r
+    val _ = writeOut outFile img leaves toks r
   in 
     print("leaves " ^ Int.toString (Vector.length leaves)
            ^ "  tree " ^ ms (t0, t1) ^ " ms  tokens " ^ ms (t1, t2) ^ " ms\n")
