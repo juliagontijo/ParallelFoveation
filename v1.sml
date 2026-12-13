@@ -1,11 +1,12 @@
 (* v1.sml -- naive top-down parallel quadtree tokenizer (MaPLe)
 
-   build:  make (driver in main.mlb)
-   run:    ./main @mpl procs 8 -- v1 frame.ppm out.bin [gx gy]      (gx gy = -1 -1 means no gaze)
+   build:  mpl -output v1 v1.mlb      (v1.mlb pulls in the ForkJoin library and tokenizer.sml) 
+   run:    ./v1 @mpl procs 8 -- frame.ppm out.bin [gx gy [vlm]]   (gx gy = -1 -1 means no gaze)
+             vlm = tiny (default, 2x2 tokens) | llava | paligemma | qwen2vl | a patch size like 16
 
    Input : binary PPM (P6, color) or PGM (P5, gray). Width and height must be multiples of s_max.
            (Aria RGB is 1408 x 1408 = 22 x 22 tiles of 64.)
-   Output: [w, h, c, numLeaves, r]  then per leaf  [x, y, s, r*r*c token bytes]
+   Output: [w, h, c, numLeaves, P]  then per leaf  [x, y, s, P*P*c patch bytes]   (see tokenizer.sml)
            (ints are 32-bit little-endian; tiles in row-major order, Z-order inside a tile)
 *)
 
@@ -17,9 +18,8 @@ struct
 val s_min  = 8        (* smallest square side *)
 val s_max  = 64       (* tile side: the image is a grid of these, each one its own quadtree *)
 val bins  = 16       (* histogram bins *)
-val tau0  = 2.0      (* base entropy threshold, in bits (max is log2 bins) *)
-val alpha = 3.0      (* gaze strength; 0.0 turns gaze off *)
-val r     = 2        (* token = r x r average-pooled patch per channel; needs s_min >= r *)
+val tau0  = 1.0      (* base entropy threshold, in bits (max is log2 bins) *)
+val alpha = 6.0      (* gaze strength; 0.0 turns gaze off *)
 val grain = 4096     (* pixels: below this, count sequentially *)
 
 (* sequential loop: f lo, f (lo+1), ..., f (hi-1) *)
@@ -139,26 +139,32 @@ fun tokens img (leaves : (int * int * int) vector) =
 (* ---------------- main ---------------- *)
 
 fun toInt s = valOf (Int.fromString s)
+
+fun gazeOf (gx, gy) = if toInt gx < 0 then NONE else SOME (toInt gx, toInt gy)
+
+val (inFile, outFile, gaze, vlm) =
+  case CommandLine.arguments () of
+    [inp, out]               => (inp, out, NONE, "tiny")
+  | [inp, out, gx, gy]       => (inp, out, gazeOf (gx, gy), "tiny")
+  | [inp, out, gx, gy, name] => (inp, out, gazeOf (gx, gy), name)
+  | _ => raise Fail "usage: v1 in.ppm out.bin [gx gy [vlm]]"
+
+val patch = Tokenizer.patchFor vlm     (* side of every output patch, in pixels *)
+
+val img = readImage inFile
+val _ = if #w img mod smax <> 0 orelse #h img mod smax <> 0
+        then raise Fail ("width and height must be multiples of " ^ Int.toString smax)
+        else ()
+
+val t0 = Time.now ()
+val leaves = Vector.fromList (buildTiles img gaze)
+val t1 = Time.now ()
+val toks = Tokenizer.tokens img patch leaves
+val t2 = Time.now ()
+
+val _ = Tokenizer.writeOut outFile img patch leaves toks
+
 fun ms (a, b) = LargeInt.toString (Time.toMilliseconds (Time.- (b, a)))
-
-fun main args = 
-  let
-    val {inFile, outFile, gaze, params = q} = Image.args "v1" args
-    val img = Image.readImage inFile
-    val p = {w = #w img, h = #h img, s_min = #s_min q, s_max = #s_max q, b = #bins q,
-              r = #r q, tau0 = #tau0 q, alpha = #alpha q, gaze = gaze}
-    val _ = if #w img mod s_max <> 0 orelse #h img mod s_max <> 0
-            then raise Fail ("width and height must be multiples of " ^ Int.toString s_max)
-            else ()
-    val t0 = Time.now ()
-    val leaves = Vector.fromList (buildTiles img gaze)
-    val t1 = Time.now ()
-    val toks = tokens img leaves
-    val t2 = Time.now ()
-
-    val _ = writeOut outFile img leaves toks r
-  in 
-    print("leaves " ^ Int.toString (Vector.length leaves)
-           ^ "  tree " ^ ms (t0, t1) ^ " ms  tokens " ^ ms (t1, t2) ^ " ms\n")
-  end
-end 
+val _ = print ("leaves " ^ Int.toString (Vector.length leaves)
+               ^ "  patch " ^ Int.toString patch
+               ^ "  tree " ^ ms (t0, t1) ^ " ms  tokens " ^ ms (t1, t2) ^ " ms\n")

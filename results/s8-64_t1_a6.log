@@ -1,0 +1,139 @@
+== loc5  (gaze -1 -1)
+  v1 procs 1 rep 1: leaves 7174  patch 2  tree 252 ms  tokens 79 ms
+  v1 procs 1 rep 2: leaves 7174  patch 2  tree 252 ms  tokens 80 ms
+  v1 procs 1 rep 3: leaves 7174  patch 2  tree 252 ms  tokens 80 ms
+  v1 procs 2 rep 1: leaves 7174  patch 2  tree 130 ms  tokens 45 ms
+  v1 procs 2 rep 2: leaves 7174  patch 2  tree 130 ms  tokens 45 ms
+  v1 procs 2 rep 3: leaves 7174  patch 2  tree 130 ms  tokens 46 ms
+  v1 procs 4 rep 1: leaves 7174  patch 2  tree 66 ms  tokens 24 ms
+  v1 procs 4 rep 2: leaves 7174  patch 2  tree 66 ms  tokens 23 ms
+  v1 procs 4 rep 3: leaves 7174  patch 2  tree 67 ms  tokens 23 ms
+  v1 procs 8 rep 1: leaves 7174  patch 2  tree 33 ms  tokens 11 ms
+  v1 procs 8 rep 2: leaves 7174  patch 2  tree 34 ms  tokens 11 ms
+  v1 procs 8 rep 3: leaves 7174  patch 2  tree 35 ms  tokens 11 ms
+  v1 procs 16 rep 1: leaves 7174  patch 2  tree 18 ms  tokens 6 ms
+  v1 procs 16 rep 2: leaves 7174  patch 2  tree 18 ms  tokens 6 ms
+  v1 procs 16 rep 3: leaves 7174  patch 2  tree 18 ms  tokens 7 ms
+  v2 procs 1 rep 1: leaves 7174  patch 2  tree 184 ms  tokens 86 ms
+  v2 procs 1 rep 2: leaves 7174  patch 2  tree 183 ms  tokens 86 ms
+  v2 procs 1 rep 3: leaves 7174  patch 2  tree 185 ms  tokens 87 ms
+  v2 procs 2 rep 1: leaves 7174  patch 2  tree 100 ms  tokens 46 ms
+  v2 procs 2 rep 2: leaves 7174  patch 2  tree 101 ms  tokens 45 ms
+  v2 procs 2 rep 3: leaves 7174  patch 2  tree 101 ms  tokens 45 ms
+  v2 procs 4 rep 1: leaves 7174  patch 2  tree 55 ms  tokens 23 ms
+  v2 procs 4 rep 2: leaves 7174  patch 2  tree 57 ms  tokens 24 ms
+  v2 procs 4 rep 3: leaves 7174  patch 2  tree 56 ms  tokens 24 ms
+  v2 procs 8 rep 1: leaves 7174  patch 2  tree 33 ms  tokens 12 ms
+  v2 procs 8 rep 2: leaves 7174  patch 2  tree 33 ms  tokens 12 ms
+  v2 procs 8 rep 3: leaves 7174  patch 2  tree 33 ms  tokens 14 ms
+  v2 procs 16 rep 1: leaves 7174  patch 2  tree 24 ms  tokens 9 ms
+  v2 procs 16 rep 2: leaves 7174  patch 2  tree 22 ms  tokens 7 ms
+  v2 procs 16 rep 3: leaves 7174  patch 2  tree 23 ms  tokens 7 ms
+  v3 procs 1 rep 1: leaves 7174  regions 698  rounds 61  split 182 ms  merge 373 ms
+  v3 procs 1 rep 2: leaves 7174  regions 698  rounds 61  split 183 ms  merge 369 ms
+  v3 procs 1 rep 3: leaves 7174  regions 698  rounds 61  split 182 ms  merge 363 ms
+  v3 procs 2 rep 1: leaves 7174  regions 698  rounds 61  split 99 ms  merge 211 ms
+  v3 procs 2 rep 2: leaves 7174  regions 698  rounds 61  split 100 ms  merge 211 ms
+  v3 procs 2 rep 3: leaves 7174  regions 698  rounds 61  split 101 ms  merge 212 ms
+  v3 procs 4 rep 1: leaves 7174  regions 698  rounds 61  split 54 ms  merge 127 ms
+  v3 procs 4 rep 2: leaves 7174  regions 698  rounds 61  split 55 ms  merge 127 ms
+  v3 procs 4 rep 3: leaves 7174  regions 698  rounds 61  split 54 ms  merge 125 ms
+  v3 procs 8 rep 1: leaves 7174  regions 698  rounds 61  split 32 ms  merge 84 ms
+  v3 procs 8 rep 2: leaves 7174  regions 698  rounds 61  split 32 ms  merge 85 ms
+  v3 procs 8 rep 3: leaves 7174  regions 698  rounds 61  split 33 ms  merge 86 ms
+  v3 procs 16 rep 1: leaves 7174  regions 698  rounds 61  split 23 ms  merge 65 ms
+  v3 procs 16 rep 2: leaves 7174  regions 698  rounds 61  split 23 ms  merge 65 ms
+  v3 procs 16 rep 3: leaves 7174  regions 698  rounds 61  split 25 ms  merge 68 ms
+== webb  (gaze 7264 4192)
+  v1 procs 1 rep 1: leaves 64510  patch 2  tree 10092 ms  tokens 3633 ms
+  v1 procs 1 rep 2: leaves 64510  patch 2  tree 10061 ms  tokens 3643 ms
+  v1 procs 1 rep 3: leaves 64510  patch 2  tree 10156 ms  tokens 3644 ms
+  v1 procs 2 rep 1: leaves 64510  patch 2  tree 4690 ms  tokens 2070 ms
+  v1 procs 2 rep 2: leaves 64510  patch 2  tree 4699 ms  tokens 2056 ms
+  v1 procs 2 rep 3: leaves 64510  patch 2  tree 4724 ms  tokens 2378 ms
+  v1 procs 4 rep 1: leaves 64510  patch 2  tree 2374 ms  tokens 981 ms
+  v1 procs 4 rep 2: leaves 64510  patch 2  tree 2330 ms  tokens 1185 ms
+  v1 procs 4 rep 3: leaves 64510  patch 2  tree 2382 ms  tokens 1121 ms
+  v1 procs 8 rep 1: leaves 64510  patch 2  tree 1208 ms  tokens 521 ms
+  v1 procs 8 rep 2: leaves 64510  patch 2  tree 1200 ms  tokens 559 ms
+  v1 procs 8 rep 3: leaves 64510  patch 2  tree 1207 ms  tokens 568 ms
+  v1 procs 16 rep 1: leaves 64510  patch 2  tree 614 ms  tokens 263 ms
+  v1 procs 16 rep 2: leaves 64510  patch 2  tree 607 ms  tokens 266 ms
+  v1 procs 16 rep 3: leaves 64510  patch 2  tree 596 ms  tokens 250 ms
+  v2 procs 1 rep 1: leaves 64510  patch 2  tree 11962 ms  tokens 3929 ms
+  v2 procs 1 rep 2: leaves 64510  patch 2  tree 11260 ms  tokens 3885 ms
+  v2 procs 1 rep 3: leaves 64510  patch 2  tree 12181 ms  tokens 3914 ms
+  v2 procs 2 rep 1: leaves 64510  patch 2  tree 6087 ms  tokens 2086 ms
+  v2 procs 2 rep 2: leaves 64510  patch 2  tree 6163 ms  tokens 2143 ms
+  v2 procs 2 rep 3: leaves 64510  patch 2  tree 6497 ms  tokens 2099 ms
+  v2 procs 4 rep 1: leaves 64510  patch 2  tree 3225 ms  tokens 1142 ms
+  v2 procs 4 rep 2: leaves 64510  patch 2  tree 3217 ms  tokens 1157 ms
+  v2 procs 4 rep 3: leaves 64510  patch 2  tree 3214 ms  tokens 1139 ms
+  v2 procs 8 rep 1: leaves 64510  patch 2  tree 1707 ms  tokens 519 ms
+  v2 procs 8 rep 2: leaves 64510  patch 2  tree 1706 ms  tokens 594 ms
+  v2 procs 8 rep 3: leaves 64510  patch 2  tree 1685 ms  tokens 552 ms
+  v2 procs 16 rep 1: leaves 64510  patch 2  tree 992 ms  tokens 275 ms
+  v2 procs 16 rep 2: leaves 64510  patch 2  tree 1169 ms  tokens 287 ms
+  v2 procs 16 rep 3: leaves 64510  patch 2  tree 1138 ms  tokens 290 ms
+  v3 procs 1 rep 1: leaves 64510  regions 14344  rounds 260  split 11201 ms  merge 31024 ms
+  v3 procs 1 rep 2: leaves 64510  regions 14344  rounds 260  split 11953 ms  merge 31882 ms
+  v3 procs 1 rep 3: leaves 64510  regions 14344  rounds 260  split 12242 ms  merge 31751 ms
+  v3 procs 2 rep 1: leaves 64510  regions 14344  rounds 260  split 6152 ms  merge 17144 ms
+  v3 procs 2 rep 2: leaves 64510  regions 14344  rounds 260  split 6463 ms  merge 16918 ms
+  v3 procs 2 rep 3: leaves 64510  regions 14344  rounds 260  split 6427 ms  merge 16984 ms
+  v3 procs 4 rep 1: leaves 64510  regions 14344  rounds 260  split 3204 ms  merge 8982 ms
+  v3 procs 4 rep 2: leaves 64510  regions 14344  rounds 260  split 3230 ms  merge 9099 ms
+  v3 procs 4 rep 3: leaves 64510  regions 14344  rounds 260  split 3371 ms  merge 9180 ms
+  v3 procs 8 rep 1: leaves 64510  regions 14344  rounds 260  split 1696 ms  merge 4753 ms
+  v3 procs 8 rep 2: leaves 64510  regions 14344  rounds 260  split 1707 ms  merge 4808 ms
+  v3 procs 8 rep 3: leaves 64510  regions 14344  rounds 260  split 1673 ms  merge 4632 ms
+  v3 procs 16 rep 1: leaves 64510  regions 14344  rounds 260  split 1015 ms  merge 2612 ms
+  v3 procs 16 rep 2: leaves 64510  regions 14344  rounds 260  split 1143 ms  merge 2745 ms
+  v3 procs 16 rep 3: leaves 64510  regions 14344  rounds 260  split 1027 ms  merge 2756 ms
+== big  (gaze 7372 8192)
+  v1 procs 1 rep 1: leaves 104784  patch 2  tree 29017 ms  tokens 11757 ms
+  v1 procs 1 rep 2: leaves 104784  patch 2  tree 29201 ms  tokens 11835 ms
+  v1 procs 1 rep 3: leaves 104784  patch 2  tree 28346 ms  tokens 11520 ms
+  v1 procs 2 rep 1: leaves 104784  patch 2  tree 15250 ms  tokens 7063 ms
+  v1 procs 2 rep 2: leaves 104784  patch 2  tree 14645 ms  tokens 6835 ms
+  v1 procs 2 rep 3: leaves 104784  patch 2  tree 15034 ms  tokens 7010 ms
+  v1 procs 4 rep 1: leaves 104784  patch 2  tree 7225 ms  tokens 3949 ms
+  v1 procs 4 rep 2: leaves 104784  patch 2  tree 7574 ms  tokens 3930 ms
+  v1 procs 4 rep 3: leaves 104784  patch 2  tree 7604 ms  tokens 3495 ms
+  v1 procs 8 rep 1: leaves 104784  patch 2  tree 3740 ms  tokens 1834 ms
+  v1 procs 8 rep 2: leaves 104784  patch 2  tree 3647 ms  tokens 1602 ms
+  v1 procs 8 rep 3: leaves 104784  patch 2  tree 3833 ms  tokens 1798 ms
+  v1 procs 16 rep 1: leaves 104784  patch 2  tree 1844 ms  tokens 827 ms
+  v1 procs 16 rep 2: leaves 104784  patch 2  tree 1835 ms  tokens 807 ms
+  v1 procs 16 rep 3: leaves 104784  patch 2  tree 1828 ms  tokens 809 ms
+  v2 procs 1 rep 1: leaves 104784  patch 2  tree 41596 ms  tokens 13790 ms
+  v2 procs 1 rep 2: leaves 104784  patch 2  tree 40030 ms  tokens 13429 ms
+  v2 procs 1 rep 3: leaves 104784  patch 2  tree 42333 ms  tokens 13067 ms
+  v2 procs 2 rep 1: leaves 104784  patch 2  tree 22075 ms  tokens 7843 ms
+  v2 procs 2 rep 2: leaves 104784  patch 2  tree 22410 ms  tokens 7781 ms
+  v2 procs 2 rep 3: leaves 104784  patch 2  tree 22952 ms  tokens 7499 ms
+  v2 procs 4 rep 1: leaves 104784  patch 2  tree 11881 ms  tokens 3749 ms
+  v2 procs 4 rep 2: leaves 104784  patch 2  tree 12128 ms  tokens 4325 ms
+  v2 procs 4 rep 3: leaves 104784  patch 2  tree 11782 ms  tokens 4306 ms
+  v2 procs 8 rep 1: leaves 104784  patch 2  tree 6633 ms  tokens 2014 ms
+  v2 procs 8 rep 2: leaves 104784  patch 2  tree 6369 ms  tokens 2267 ms
+  v2 procs 8 rep 3: leaves 104784  patch 2  tree 6535 ms  tokens 1977 ms
+  v2 procs 16 rep 1: leaves 104784  patch 2  tree 3899 ms  tokens 901 ms
+  v2 procs 16 rep 2: leaves 104784  patch 2  tree 4256 ms  tokens 1001 ms
+  v2 procs 16 rep 3: leaves 104784  patch 2  tree 3880 ms  tokens 899 ms
+  v3 procs 1 rep 1: leaves 104784  regions 2124  rounds 309  split 41433 ms  merge 49715 ms
+  v3 procs 1 rep 2: leaves 104784  regions 2124  rounds 309  split 46095 ms  merge 53814 ms
+  v3 procs 1 rep 3: leaves 104784  regions 2124  rounds 309  split 44191 ms  merge 51917 ms
+  v3 procs 2 rep 1: leaves 104784  regions 2124  rounds 309  split 23446 ms  merge 29235 ms
+  v3 procs 2 rep 2: leaves 104784  regions 2124  rounds 309  split 22719 ms  merge 29368 ms
+  v3 procs 2 rep 3: leaves 104784  regions 2124  rounds 309  split 26596 ms  merge 29231 ms
+  v3 procs 4 rep 1: leaves 104784  regions 2124  rounds 309  split 12575 ms  merge 17204 ms
+  v3 procs 4 rep 2: leaves 104784  regions 2124  rounds 309  split 12717 ms  merge 16437 ms
+  v3 procs 4 rep 3: leaves 104784  regions 2124  rounds 309  split 12178 ms  merge 17319 ms
+  v3 procs 8 rep 1: leaves 104784  regions 2124  rounds 309  split 8169 ms  merge 11169 ms
+  v3 procs 8 rep 2: leaves 104784  regions 2124  rounds 309  split 8052 ms  merge 14151 ms
+  v3 procs 8 rep 3: leaves 104784  regions 2124  rounds 309  split 8608 ms  merge 12196 ms
+  v3 procs 16 rep 1: leaves 104784  regions 2124  rounds 309  split 5234 ms  merge 8090 ms
+  v3 procs 16 rep 2: leaves 104784  regions 2124  rounds 309  split 6044 ms  merge 9337 ms
+  v3 procs 16 rep 3: leaves 104784  regions 2124  rounds 309  split 6473 ms  merge 13222 ms
+wrote /home/jgl9879/Parallel/FinalProject/results/s8-64_t1_a6/times.csv
