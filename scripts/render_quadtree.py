@@ -2,7 +2,7 @@
 """Render a v1/v2 output (.bin) on top of its input frame.
 
 usage:
-  python render_quadtree.py frame.ppm frame.bin out.png [gx gy] [--max-width 3000]
+  python scripts/render_quadtree.py frame.ppm frame.bin out.png [gx gy] [--max-width 3000]
 
 out.png has two panels side by side:
   left : the frame with every leaf outlined (color = leaf size) and the gaze point

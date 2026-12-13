@@ -13,9 +13,9 @@ It is written strip by strip (never the whole image in memory) as a binary PPM (
 plus a small preview PNG and a gaze.csv in the same format aea_preprocess.py writes.
 
 usage:
-  python gen_big_frame.py /tmp/$USER/frames/big                    # 24576 x 16384, ~1.2 GB
-  python gen_big_frame.py /tmp/$USER/frames/big --width 32768 --height 16384   # ~1.6 GB
-  python gen_big_frame.py /tmp/test --width 2048 --height 1024     # quick test
+  python scripts/gen_big_frame.py /tmp/$USER/frames/big                    # 24576 x 16384, ~1.2 GB
+  python scripts/gen_big_frame.py /tmp/$USER/frames/big --width 32768 --height 16384   # ~1.6 GB
+  python scripts/gen_big_frame.py /tmp/test --width 2048 --height 1024     # quick test
 Width and height must be multiples of 64 (v1's s_max).
 """
 import argparse

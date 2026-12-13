@@ -10,7 +10,7 @@ For each selected RGB frame:
 
 usage:
   pip install projectaria-tools numpy
-  python aea_preprocess.py path/to/loc1_script1_seq1_rec1 out_dir --every 30 --max-frames 50
+  python scripts/aea_preprocess.py path/to/loc1_script1_seq1_rec1 out_dir --every 30 --max-frames 50
 
 then, for every row of gaze.csv:
   ./v1 @mpl procs 8 -- out_dir/frame_000000.ppm out_dir/frame_000000.bin GX GY

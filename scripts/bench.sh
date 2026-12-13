@@ -1,17 +1,17 @@
 #!/bin/bash
 # bench.sh -- time v1, v2, v3 on every frame at several core counts.
 #
-# usage:   ./bench.sh TAG        TAG names the current settings, e.g. s8-64_t1_a6
+# usage:   scripts/bench.sh TAG        TAG names the current settings, e.g. s8-64_t1_a6
 # writes:  results/TAG/times.csv     one line per run
 #
 # Timing runs write to /dev/null (no disk time in the numbers) and use the default "tiny" patches.
-# Run it from ~/Parallel/FinalProject after compiling v1, v2, v3.
+# Run it from anywhere after `make versions` (it uses the binaries in the repo root).
 
-TAG=${1:?usage: ./bench.sh TAG   (a name for the current settings)}
+TAG=${1:?usage: scripts/bench.sh TAG   (a name for the current settings)}
 PROCS="1 2 4 8 16"       # core counts to try (check `nproc` before going higher)
 REPS=3                   # runs per setting; summarize.py takes the median
 
-ROOT=$HOME/Parallel/FinalProject
+ROOT=$(cd "$(dirname "$0")/.." && pwd)    # the repo: this script lives in ROOT/scripts
 OUT=$ROOT/results/$TAG
 mkdir -p "$OUT"
 
@@ -35,7 +35,7 @@ for f in $FRAMES; do
   for v in v1 v2 v3; do
     for p in $PROCS; do
       for rep in $(seq $REPS); do
-        line=$(./$v @mpl procs $p -- "$ppm" /dev/null $gx $gy)
+        line=$("$ROOT"/$v @mpl procs $p -- "$ppm" /dev/null $gx $gy)
         leaves=$(echo "$line" | awk '{ for (i = 1; i < NF; i++) if ($i == "leaves") print $(i + 1) }')
         ms=$(echo "$line" | grep -o '[0-9]* ms' | awk '{ print $1 }' | paste -sd, -)
         echo "$v,$name,$p,$rep,$leaves,$ms" >> "$CSV"

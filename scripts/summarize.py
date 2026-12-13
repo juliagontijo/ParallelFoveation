@@ -2,7 +2,7 @@
 """Summarize bench.sh timings: median per setting, speedup over 1 core, and v1 vs v2.
 
 usage:
-  python summarize.py results/TAG/times.csv
+  python scripts/summarize.py results/TAG/times.csv
 
 prints three tables and writes results/TAG/summary.csv (+ speedup.png if matplotlib is installed).
   total ms  = step1 + step2   (tree + tokens for v1/v2, split + merge for v3)

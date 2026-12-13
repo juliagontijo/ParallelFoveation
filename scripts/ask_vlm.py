@@ -1,20 +1,20 @@
 #!/usr/bin/env python3
 """Ask a VLM on Hugging Face the same questions about full / foveated / uniform images.
 
-Three steps (run from ~/Parallel/FinalProject, after make_vlm_set.py):
+Three steps (run from the repo root, after make_vlm_set.py):
 
-  1. python ask_vlm.py template results/vlm_set
+  1. python scripts/ask_vlm.py template results/vlm_set
        writes results/vlm_set/questions.csv with 4 empty rows per frame
        (2 about where the person looks, 2 about the periphery).
        Open each <frame>_full.png, fill in the question and the true answer.
 
-  2. python ask_vlm.py ask results/vlm_set
+  2. python scripts/ask_vlm.py ask results/vlm_set
        asks the VLM every question about every version of every frame,
        one fresh request each, and writes results/vlm_set/answers.csv
        (it skips rows already answered, so you can re-run after an error).
 
   3. Fill the "score" column of answers.csv: 1 right, 0.5 partly, 0 wrong.
-     python ask_vlm.py summarize results/vlm_set
+     python scripts/ask_vlm.py summarize results/vlm_set
        prints the table for the slide.
 
 Needs:  pip install -U huggingface_hub

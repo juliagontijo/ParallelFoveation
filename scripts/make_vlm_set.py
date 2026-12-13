@@ -6,8 +6,8 @@
   uniform   the frame shrunk to a sqrt(N) x sqrt(N) grid of P x P patches, blown back up
                                                      ~ N tokens        (same budget, spread evenly)
 
-usage (on crunchy1, from ~/Parallel/FinalProject, after building the program):
-  python make_vlm_set.py ./v2 llava data/frames/loc5_script4_seq6_rec1 results/vlm_set \
+usage (on crunchy1, from the repo root, after `make versions`):
+  python scripts/make_vlm_set.py ./v2 llava data/frames/loc5_script4_seq6_rec1 results/vlm_set \
          frame_000030 frame_000120 frame_000240 frame_000360 frame_000480 s_min=16 s_max=128
 
   arguments with "=" (s_min=16 s_max=128 tau0=...) are passed on to the program as settings

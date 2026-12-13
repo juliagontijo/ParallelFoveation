@@ -2,7 +2,7 @@
 """Render a v3 output (regions.bin) on top of its input frame.
 
 usage:
-  python render_regions.py frame.ppm regions.bin out.png [--max-width 3000]
+  python scripts/render_regions.py frame.ppm regions.bin out.png [--max-width 3000]
 
 out.png has two panels side by side:
   left : the frame with region borders drawn in red

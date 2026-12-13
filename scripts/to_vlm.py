@@ -2,7 +2,7 @@
 """Load a v1/v2 output (.bin) as tensors a VLM's vision encoder can take.
 
 usage:
-  python to_vlm.py frame.bin out.npz --vlm qwen2vl
+  python scripts/to_vlm.py frame.bin out.npz --vlm qwen2vl
 
 out.npz holds
   pixel_values  float32 (N, 3, P, P)   one patch per leaf, scaled to [0, 1], then
