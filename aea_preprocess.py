@@ -5,7 +5,7 @@ For each selected RGB frame:
   1. undistort the fisheye image to a pinhole image        (projectaria_tools)
   2. take the nearest MPS eye-gaze sample and project it
      into the *undistorted* image                           (projectaria_tools)
-  3. center-crop so width/height are multiples of the tile size (v1 needs W, H % smax == 0)
+  3. center-crop so width/height are multiples of the tile size (v1 needs W, H % s_max == 0)
   4. write frame_XXXXXX.ppm (color, P6) and one row of gaze.csv (gx, gy = -1 if off-image)
 
 usage:
@@ -49,7 +49,7 @@ def main():
     ap.add_argument("out", help="output folder")
     ap.add_argument("--every", type=int, default=1, help="keep every k-th RGB frame")
     ap.add_argument("--max-frames", type=int, default=0, help="stop after this many frames (0 = all)")
-    ap.add_argument("--tile", type=int, default=64, help="smax in v1.sml; output side is a multiple of it")
+    ap.add_argument("--tile", type=int, default=64, help="s_max in v1.sml; output side is a multiple of it")
     ap.add_argument("--size", type=int, default=0, help="undistorted image side (default: native, 1408)")
     ap.add_argument("--focal", type=float, default=0.0, help="pinhole focal length (default: native)")
     ap.add_argument("--depth", type=float, default=1.0, help="gaze depth in meters if MPS gives none")
