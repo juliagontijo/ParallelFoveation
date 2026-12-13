@@ -1,0 +1,21 @@
+frame,kind,question,true_answer
+frame_000030,gaze,What object is the person holding in their hands?,A smartphone
+frame_000030,gaze,What color is the background of the phone's screen?,White
+frame_000030,periphery,What is mounted on the wall above the fireplace?,A flat-screen TV
+frame_000030,periphery,What is lying on the table on the left side of the image?,A green circuit board
+frame_000120,gaze,What is the seat of the nearest chair made of?,"Woven rush / straw (wicker-like)"
+frame_000120,gaze,What is on the plate on the table?,"Some food (French toast pieces) with a knife and fork"
+frame_000120,periphery,What is draped over the sofa on the left?,A blue and white blanket
+frame_000120,periphery,What is in the background on the right side of the room?,"Large windows / glass doors (with a chair and plant near them)"
+frame_000240,gaze,What is the floor made of?,Wooden planks (hardwood)
+frame_000240,gaze,What is the person carrying?,"A white plate with food (French toast) and a knife and fork"
+frame_000240,periphery,What is shown in the framed picture at the top of the image?,A lighthouse
+frame_000240,periphery,What kinds of objects are on the shelves on the left?,"Books, baskets and decorative items"
+frame_000360,gaze,What is the person holding?,"A white plate with food (French toast) and a knife and fork"
+frame_000360,gaze,What is sitting in the larger sink basin?,A dark mug
+frame_000360,periphery,What appliances are on the counter in the back corner?,"Coffee equipment (coffee maker, French press, kettle)"
+frame_000360,periphery,What kind of stove is on the right?,A black glass cooktop (electric / induction)
+frame_000480,gaze,What is the person doing with their hand?,Reaching into an open cabinet under the sink
+frame_000480,gaze,What items are inside the cabinet?,"Bottles and containers (cleaning supplies)"
+frame_000480,periphery,What is in the bottom right corner of the image?,A white plate with a knife and fork
+frame_000480,periphery,What color is the countertop?,"Light beige / cream (stone or marble)"

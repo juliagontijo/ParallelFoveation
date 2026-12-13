@@ -1,1 +1,4 @@
 data/frames/**/*.ppm
+*.ppm
+*.bin
+results/vlm_set/*.png
