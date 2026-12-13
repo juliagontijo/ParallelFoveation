@@ -21,7 +21,7 @@ FRAMES="loc5:$ROOT/data/frames/loc5_script4_seq6_rec1
 webb:$ROOT/data/frames/webb_cosmic_cliffs
 big:/tmp/$USER/frames/big"
 
-gaze_of() { awk -F, '$2 == "frame_000000.ppm" { print $4, $5 }' "$1/gaze.csv"; }
+gaze_of() { tr -d '\r' < "$1/gaze.csv" | awk -F, '$2 == "frame_000000.ppm" { print $4, $5 }'; }   # tr: drop Windows line ends
 
 for f in $FRAMES; do
   name=${f%%:*}; dir=${f#*:}; ppm=$dir/frame_000000.ppm
@@ -31,7 +31,7 @@ for f in $FRAMES; do
 
   ./v1 @mpl procs $P -- "$ppm" "$BINS/${name}_v1.bin" $gx $gy $VLM
   ./v2 @mpl procs $P -- "$ppm" "$BINS/${name}_v2.bin" $gx $gy $VLM
-  # ./v3 @mpl procs $P -- "$ppm" "$BINS/${name}_v3.bin" $gx $gy
+  ./v3 @mpl procs $P -- "$ppm" "$BINS/${name}_v3.bin" $gx $gy
 
   if cmp -s "$BINS/${name}_v1.bin" "$BINS/${name}_v2.bin"
   then echo "  check: v1 and v2 outputs are identical"
@@ -40,6 +40,6 @@ for f in $FRAMES; do
 
   python render_quadtree.py "$ppm" "$BINS/${name}_v1.bin" "$OUT/${name}_v1.png" $gx $gy
   python render_quadtree.py "$ppm" "$BINS/${name}_v2.bin" "$OUT/${name}_v2.png" $gx $gy
-  # python render_regions.py  "$ppm" "$BINS/${name}_v3.bin" "$OUT/${name}_v3.png"
+  python render_regions.py  "$ppm" "$BINS/${name}_v3.bin" "$OUT/${name}_v3.png"
 done
 echo "pictures in $OUT"

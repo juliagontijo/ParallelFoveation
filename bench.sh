@@ -21,7 +21,7 @@ webb:$ROOT/data/frames/webb_cosmic_cliffs
 big:/tmp/$USER/frames/big"
 
 # gx gy of frame_000000.ppm, read from that folder's gaze.csv
-gaze_of() { awk -F, '$2 == "frame_000000.ppm" { print $4, $5 }' "$1/gaze.csv"; }
+gaze_of() { tr -d '\r' < "$1/gaze.csv" | awk -F, '$2 == "frame_000000.ppm" { print $4, $5 }'; }   # tr: drop Windows line ends
 
 CSV=$OUT/times.csv
 echo "version,image,procs,rep,leaves,step1_ms,step2_ms" > "$CSV"
@@ -32,7 +32,7 @@ for f in $FRAMES; do
   if [ ! -f "$ppm" ]; then echo "skipping $name: $ppm not found"; continue; fi
   read gx gy < <(gaze_of "$dir")
   echo "== $name  (gaze $gx $gy)"
-  for v in v1 v2; do
+  for v in v1 v2 v3; do
     for p in $PROCS; do
       for rep in $(seq $REPS); do
         line=$(./$v @mpl procs $p -- "$ppm" /dev/null $gx $gy)
