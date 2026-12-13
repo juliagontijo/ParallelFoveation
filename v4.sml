@@ -1,9 +1,9 @@
 (* v4.sml -- v1 (top-down parallel quadtree tokenizer) with SEVERAL gaze points
 
-   build:  mpl -output v4 v4.mlb      (v4.mlb pulls in the ForkJoin library and tokenizer.sml)
-   run:    ./v4 @mpl procs 8 -- frame.ppm out.bin [gx1 gy1 [gx2 gy2 ...]] [vlm]
+   build:  make                       (driver in main.mlb)
+   run:    ./main @mpl procs 8 -- v4 frame.ppm out.bin [gx1 gy1 [gx2 gy2 ...]] [s_min=8 ... r=2]
              no gaze points (or gx = -1) = gaze off; one point = exactly v1
-             vlm = tiny (default, 2x2 tokens) | llava | paligemma | qwen2vl | a patch size like 16
+             r = 2 (default, 2x2 tokens) | llava | paligemma | qwen2vl | a patch size like 16
 
    The only change from v1: a square's threshold uses its distance to the NEAREST gaze point,
        tau0 * (1 + alpha * min_k dist(gaze_k, square) / n)
@@ -15,55 +15,33 @@
            (ints are 32-bit little-endian; tiles in row-major order, Z-order inside a tile)
 *)
 
-(* ---------------- parameters ---------------- *)
+structure V4 =
+struct
 
-val smin  = 8        (* smallest square side *)
-val smax  = 64       (* tile side: the image is a grid of these, each one its own quadtree *)
-val bins  = 16       (* histogram bins *)
-val tau0  = 1.0      (* base entropy threshold, in bits (max is log2 bins) *)
-val alpha = 6.0      (* gaze strength; 0.0 turns gaze off *)
+type image = Image.image (* row-major, c channels *)    
+type parameters = Image.parameters
 val grain = 4096     (* pixels: below this, count sequentially *)
 
 (* sequential loop: f lo, f (lo+1), ..., f (hi-1) *)
 fun loop (lo, hi) f = if lo >= hi then () else (f lo; loop (lo + 1, hi) f)
 
-(* ---------------- image ---------------- *)
+fun ms (a, b) = LargeInt.toString (Time.toMilliseconds (Time.- (b, a)))
 
-type image = {w : int, h : int, c : int, px : Word8Vector.vector}   (* row-major, c channels *)
+(* ---------------- main ---------------- *)
+(* Everything below depends on the command-line parameters and the image, so it lives inside main.
+   smin, smax, bins, tau0, alpha keep their old names, so the algorithm code is unchanged. *)
 
-fun channel ({w, c, px, ...} : image) (x, y, k) =
-  Word8.toInt (Word8Vector.sub (px, (y * w + x) * c + k))
+fun main argv =
+let
 
-(* brightness used by the split rule, computed on the fly: no grayscale copy of the image *)
-fun bright (img : image) (x, y) =
-  if #c img = 1 then channel img (x, y, 0)
-  else (299 * channel img (x, y, 0) + 587 * channel img (x, y, 1)
-        + 114 * channel img (x, y, 2)) div 1000
-
-fun readImage file : image =
-  let
-    val ins = BinIO.openIn file
-    val b = BinIO.inputAll ins before BinIO.closeIn ins
-    val pos = ref 0
-    fun ch () = Char.chr (Word8.toInt (Word8Vector.sub (b, !pos)))
-    fun skip () =
-      if Char.isSpace (ch ()) then (pos := !pos + 1; skip ())
-      else if ch () = #"#" then (while ch () <> #"\n" do pos := !pos + 1; skip ())
-      else ()
-    fun token () =
-      let val _ = skip ()
-          val start = !pos
-          val _ = while not (Char.isSpace (ch ())) do pos := !pos + 1
-      in Byte.unpackStringVec (Word8VectorSlice.slice (b, start, SOME (!pos - start))) end
-    val c = case token () of "P5" => 1 | "P6" => 3 | _ => raise Fail "need binary PGM (P5) or PPM (P6)"
-    val w = valOf (Int.fromString (token ()))
-    val h = valOf (Int.fromString (token ()))
-    val _ = token ()                (* maxval, assumed 255 *)
-    val _ = pos := !pos + 1         (* one whitespace byte before pixel data *)
-  in
-    {w = w, h = h, c = c,
-     px = Word8VectorSlice.vector (Word8VectorSlice.slice (b, !pos, SOME (w * h * c)))}
-  end
+val {inFile, outFile, gazes, params = p : parameters, ...} = Image.args "v4" argv
+val smin  = #s_min p
+val smax  = #s_max p
+val bins  = #bins p
+val tau0  = #tau0 p
+val alpha = #alpha p
+val patch = #r p       (* side of every output patch, in pixels *)
+val bright = Image.bright
 
 (* ---------------- histogram + entropy ---------------- *)
 
@@ -149,29 +127,9 @@ fun buildTiles (img : image) gazes =
 (* ---------------- tokens + output ---------------- *)
 (* in tokenizer.sml: every leaf -> one P x P x c patch, shared with v2 *)
 
-(* ---------------- main ---------------- *)
+(* ---------------- run ---------------- *)
 
-fun toInt s = valOf (Int.fromString s)
-
-(* arguments: in.ppm out.bin, then gaze points as pairs of numbers, then optionally a vlm name *)
-val (inFile, outFile, rest) =
-  case CommandLine.arguments () of
-    inp :: out :: rest => (inp, out, rest)
-  | _ => raise Fail "usage: v4 in.ppm out.bin [gx1 gy1 [gx2 gy2 ...]] [vlm]"
-
-(* an odd number of extra arguments means the last one is the vlm name *)
-val (numbers, vlm) =
-  if length rest mod 2 = 1 then (List.take (rest, length rest - 1), List.last rest)
-  else (rest, "tiny")
-
-fun toPairs (gx :: gy :: more) = (toInt gx, toInt gy) :: toPairs more
-  | toPairs _ = []
-
-val gazes = List.filter (fn (gx, _) => gx >= 0) (toPairs numbers)   (* gx = -1 means "no gaze" *)
-
-val patch = Tokenizer.patchFor vlm     (* side of every output patch, in pixels *)
-
-val img = readImage inFile
+val img = Image.readImage inFile
 val _ = if #w img mod smax <> 0 orelse #h img mod smax <> 0
         then raise Fail ("width and height must be multiples of " ^ Int.toString smax)
         else ()
@@ -184,8 +142,10 @@ val t2 = Time.now ()
 
 val _ = Tokenizer.writeOut outFile img patch leaves toks
 
-fun ms (a, b) = LargeInt.toString (Time.toMilliseconds (Time.- (b, a)))
 val _ = print ("gazes " ^ Int.toString (length gazes)
                ^ "  leaves " ^ Int.toString (Vector.length leaves)
                ^ "  patch " ^ Int.toString patch
                ^ "  tree " ^ ms (t0, t1) ^ " ms  tokens " ^ ms (t1, t2) ^ " ms\n")
+in () end
+
+end

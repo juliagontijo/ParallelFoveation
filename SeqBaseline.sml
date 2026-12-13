@@ -213,7 +213,7 @@ struct
     (* read the frame, run the driver, write v1's .bin format through Image.writeOut *)
     fun main argv =
         let
-            val {inFile, outFile, gaze, params = q} = Image.args "baseline" argv
+            val {inFile, outFile, gaze, params = q, ...} = Image.args "baseline" argv
             val img = Image.readImage inFile
             val p = {w = #w img, h = #h img, s_min = #s_min q, s_max = #s_max q, b = #bins q,
                      r = #r q, tau0 = #tau0 q, alpha = #alpha q, gaze = gaze}

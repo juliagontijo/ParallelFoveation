@@ -1,7 +1,8 @@
 (* v3.sml -- quadtree split-and-merge segmentation (V3)
 
-   build:  mpl -output v3 v3.mlb
-   run:    ./v3 @mpl procs 8 -- in.ppm regions.bin [gx gy]     (gx = -1 turns gaze off)
+   build:  make                       (driver in main.mlb)
+   run:    ./main @mpl procs 8 -- v3 in.ppm regions.bin [gx gy] [s_min=8 ... delta=0.35]   (gx = -1 turns gaze off)
+           (r is ignored: v3 writes regions, not tokens)
    view:   python render_regions.py in.ppm regions.bin regions.png
 
    SPLIT (steps 1-6): exactly v2 -- leaf histograms, merge up, split flags, leaf starts, pack.
@@ -17,16 +18,12 @@
    0 = same distribution, 1 = no brightness in common. Merge if distance < mergeDelta.
    A region = a group of leaves connected by similar-neighbor links. *)
 
-(* ---------------- parameters ---------------- *)
-val smin  = 8      (* smallest square side, in pixels *)
-val smax  = 64     (* tile side = biggest square *)
-val bins  = 16     (* histogram bins *)
-val tau0  = 1.0    (* entropy bar at the gaze point *)
-val alpha = 6.0    (* gaze strength; 0.0 turns gaze off *)
-val grain = 16     (* nodes per sequential chunk in parfor *)
-val mergeDelta = 0.35   (* max histogram distance for two neighbors to join the same region *)
+structure V3 =
+struct
 
-type image = {w: int, h: int, c: int, px: Word8Vector.vector} (* w = columns, h = rows, c = channels *)
+type image = Image.image (* row-major, c channels *)
+type parameters = Image.parameters
+val grain = 16     (* nodes per sequential chunk in parfor *)
 
 (* ---------------- small helpers ---------------- *)
 (* for i = lo to hi - 1 do f i *)
@@ -39,17 +36,32 @@ fun log2Int n = if n <= 1 then 0 else 1 + log2Int (n div 2)
 
 fun log2 v = Math.ln v / Math.ln 2.0
 
-(* ---------------- get channel ---------------- *)
-(* x = column; y = row; k = channel *)
-fun channel ({w, c, px, ...} : image) (x, y, k) = Word8.toInt (Word8Vector.sub (px, (y*w + x) * c + k))
+fun i32 i = Word8Vector.fromList (List.map Word8.fromInt [i, i div 256, i div 65536, i div 16777216])
+
+fun timeMs f =
+  let val t0 = Time.now ()
+      val result = f ()
+  in (result, LargeInt.toString (Time.toMilliseconds (Time.- (Time.now (), t0)))) end
+
+(* ---------------- main ---------------- *)
+(* Everything below depends on the command-line parameters and the image, so it lives inside main.
+   smin, smax, bins, tau0, alpha, mergeDelta keep their old names, so the algorithm code is unchanged. *)
+
+fun main argv =
+let
+
+val {inFile, outFile, gaze, params = p : parameters, ...} = Image.args "v3" argv
+val smin  = #s_min p     (* smallest square side, in pixels *)
+val smax  = #s_max p     (* tile side = biggest square *)
+val bins  = #bins p      (* histogram bins *)
+val tau0  = #tau0 p      (* entropy bar at the gaze point *)
+val alpha = #alpha p     (* gaze strength; 0.0 turns gaze off *)
+val mergeDelta = #delta p   (* max histogram distance for two neighbors to join the same region *)
 
 (* ---------------- brightness + bins ---------------- *)
 fun bin v = v * bins div 256
 (* brightness used by the split rule, computed on the fly: no grayscale copy of the image *)
-fun bright (img : image) (x, y) =
-  if #c img = 1 then channel img (x, y, 0)
-  else (299 * channel img (x, y, 0) + 587 * channel img (x, y, 1)
-        + 114 * channel img (x, y, 2)) div 1000
+val bright = Image.bright
 
 (* ---------------- tile layout (does not depend on the image) ---------------- *)
 val side          = smax div smin       (* leaf blocks per tile side: 8 *)
@@ -88,40 +100,7 @@ fun entropyAt (hist : int array, i, total) =
 
 (* ---------------- 1. read image ---------------- *)
 
-fun readImage file : image =
-  let
-    val ins = BinIO.openIn file
-    val b = BinIO.inputAll ins before BinIO.closeIn ins
-    val pos = ref 0
-    fun ch () = Char.chr (Word8.toInt (Word8Vector.sub (b, !pos)))
-    fun skip () =
-      if Char.isSpace (ch ()) then (pos := !pos + 1; skip ())
-      else if ch () = #"#" then (while ch () <> #"\n" do pos := !pos + 1; skip ())
-      else ()
-    fun token () =
-      let val _ = skip ()
-          val start = !pos
-          val _ = while not (Char.isSpace (ch ())) do pos := !pos + 1
-      in Byte.unpackStringVec (Word8VectorSlice.slice (b, start, SOME (!pos - start))) end
-    val c = case token () of "P5" => 1 | "P6" => 3 | _ => raise Fail "need binary PGM (P5) or PPM (P6)"
-    val w = valOf (Int.fromString (token ()))
-    val h = valOf (Int.fromString (token ()))
-    val _ = token ()                (* maxval, assumed 255 *)
-    val _ = pos := !pos + 1         (* one whitespace byte before pixel data *)
-  in
-    {w = w, h = h, c = c,
-     px = Word8VectorSlice.vector (Word8VectorSlice.slice (b, !pos, SOME (w * h * c)))}
-  end
-
-fun toInt s = valOf (Int.fromString s)
-
-val (inFile, outFile, gaze) =
-  case CommandLine.arguments () of
-    [inp, out] => (inp, out, NONE)
-  | [inp, out, gx, gy] => (inp, out, if toInt gx < 0 then NONE else SOME (toInt gx, toInt gy))
-  | _ => raise Fail "usage: v3 in.ppm out.bin [gx gy]"
-
-val img = readImage inFile
+val img = Image.readImage inFile
 
 val _ = if #w img mod smax <> 0 orelse #h img mod smax <> 0
         then raise Fail ("width and height must be multiples of " ^ Int.toString smax)
@@ -415,8 +394,6 @@ fun regions (hists : int array vector) (leaves : leaf vector) : int array * int 
 
 (* ---------------- 9. output ---------------- *)
 
-fun i32 i = Word8Vector.fromList (List.map Word8.fromInt [i, i div 256, i div 65536, i div 16777216])
-
 (* header w, h, numLeaves, numRegions; then per leaf: x, y, s, label *)
 fun writeOut file (leaves : leaf vector) (label : int array) numRegions =
   let
@@ -431,12 +408,7 @@ fun writeOut file (leaves : leaf vector) (label : int array) numRegions =
     BinIO.closeOut out
   end
 
-(* ---------------- main ---------------- *)
-
-fun timeMs f =
-  let val t0 = Time.now ()
-      val result = f ()
-  in (result, LargeInt.toString (Time.toMilliseconds (Time.- (Time.now (), t0)))) end
+(* ---------------- run ---------------- *)
 
 val ((hists, leaves), splitMs) = timeMs (fn () =>
   let
@@ -458,3 +430,6 @@ val _ = print ("leaves " ^ Int.toString (Vector.length leaves)
                ^ "  regions " ^ Int.toString numRegions
                ^ "  rounds " ^ Int.toString rounds
                ^ "  split " ^ splitMs ^ " ms  merge " ^ mergeMs ^ " ms\n")
+in () end
+
+end

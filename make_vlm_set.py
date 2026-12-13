@@ -7,8 +7,10 @@
                                                      ~ N tokens        (same budget, spread evenly)
 
 usage (on crunchy1, from ~/Parallel/FinalProject, after building the program):
-  python make_vlm_set.py ./v2_fov llava data/frames/loc5_script4_seq6_rec1 results/vlm_set \
-         frame_000030 frame_000120 frame_000240 frame_000360 frame_000480
+  python make_vlm_set.py ./v2 llava data/frames/loc5_script4_seq6_rec1 results/vlm_set \
+         frame_000030 frame_000120 frame_000240 frame_000360 frame_000480 s_min=16 s_max=128
+
+  arguments with "=" (s_min=16 s_max=128 tau0=...) are passed on to the program as settings
 
 writes results/vlm_set/<frame>_{full,foveated,uniform}.png and results/vlm_set/tokens.csv
 Give each image to the VLM in a FRESH chat, ask the same questions, and score the answers.
@@ -57,7 +59,8 @@ def main():
     if len(sys.argv) < 6:
         sys.exit(__doc__)
     program, vlm, folder, outdir = sys.argv[1:5]
-    frames = sys.argv[5:]
+    frames = [a for a in sys.argv[5:] if "=" not in a]
+    settings = [a for a in sys.argv[5:] if "=" in a]
     p = PATCH[vlm]
     os.makedirs(outdir, exist_ok=True)
     rows = []
@@ -68,7 +71,7 @@ def main():
             print(f"skipping {name}: no gaze for this frame")
             continue
         binpath = os.path.join(outdir, name + ".bin")
-        run = subprocess.run([program, "@mpl", "procs", "16", "--", ppm, binpath, str(gx), str(gy), vlm],
+        run = subprocess.run([program, "@mpl", "procs", "16", "--", ppm, binpath, str(gx), str(gy), f"r={vlm}"] + settings,
                              capture_output=True, text=True, check=True)
         w, h, c, pp, leaves = read_bin(binpath)
         assert pp == p, f"{binpath} has {pp} px patches, expected {p}"

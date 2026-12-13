@@ -1,3 +1,6 @@
 $(SML_LIB)/basis/basis.mlb
 $(SML_LIB)/basis/fork-join.mlb
+tokenizer.sml
+Image.sml
 v3.sml
+run_v3.sml

@@ -108,7 +108,7 @@ fun ms (a, b) = LargeInt.toString (Time.toMilliseconds (Time.- (b, a)))
 
 fun main argv =
   let
-    val {inFile, outFile, gaze, params = p} = Image.args "v1" argv
+    val {inFile, outFile, gaze, params = p, ...} = Image.args "v1" argv
     val img = Image.readImage inFile
     val s_max = #s_max p
     val _ = if #w img mod s_max <> 0 orelse #h img mod s_max <> 0
