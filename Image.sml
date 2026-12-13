@@ -57,7 +57,7 @@ struct
 
     (* PROCESS PARAMS *)
     type parameters = {s_min: int, s_max: int, bins: int, tau0: real, alpha: real, r: int}
-    val defaults : parameters = {s_min = 8, s_max = 64, bins = 16, tau0 = 2.0, alpha = 3.0, r = 2}
+    val defaults : parameters = {s_min = 8, s_max = 64, bins = 16, tau0 = 1.0, alpha = 6.0, r = 2}
 
     fun args prog argv =
         let
