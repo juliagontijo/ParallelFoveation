@@ -1,4 +1,0 @@
-$(SML_LIB)/basis/basis.mlb
-$(SML_LIB)/basis/fork-join.mlb
-tokenizer.sml
-v2_fov.sml

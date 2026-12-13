@@ -151,7 +151,7 @@ struct
             val prev = ref ~1
         in
             loop (0, n) (fn i =>
-                if valid[i] then 
+                if Array.sub(valid, i) then 
                     let
                         val x = leafX check i
                         val y = leafY check i 
@@ -159,11 +159,11 @@ struct
                         (* row major order *)
                         val tileID = (y div s_max) * (imgW div s_max) + (x div s_max)
                         (* given (x, y), (x mod s_max) div s_min => what x offset in which tile *)
-                        val local = zOrder check ((x mod s_max) div s_min, (y mod s_max) div s_min)
-                        val leafID = tileID * cellsPerTile * cellsPerTile + local
+                        val z = zOrder check ((x mod s_max) div s_min, (y mod s_max) div s_min)
+                        val leafID = tileID * cellsPerTile * cellsPerTile + z
                     in
-                        if leafID = !prev + 1 then ()
-                        else fail "out of order"
+                        if leafID < !prev then fail "out of order"
+                        else prev := leafID
                     end
                 else 
                     ())

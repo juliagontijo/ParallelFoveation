@@ -29,8 +29,8 @@ for f in $FRAMES; do
   read gx gy < <(gaze_of "$dir")
   echo "== $name  (gaze $gx $gy, patches $VLM)"
 
-  ./v1 @mpl procs $P -- "$ppm" "$BINS/${name}_v1.bin" $gx $gy $VLM
-  ./v2 @mpl procs $P -- "$ppm" "$BINS/${name}_v2.bin" $gx $gy $VLM
+  ./v1 @mpl procs $P -- "$ppm" "$BINS/${name}_v1.bin" $gx $gy r=$VLM
+  ./v2 @mpl procs $P -- "$ppm" "$BINS/${name}_v2.bin" $gx $gy r=$VLM
   ./v3 @mpl procs $P -- "$ppm" "$BINS/${name}_v3.bin" $gx $gy
 
   if cmp -s "$BINS/${name}_v1.bin" "$BINS/${name}_v2.bin"

@@ -1,9 +1,9 @@
 (* v2.sml -- bottom-up quadtree tokenizer (V2)
 
-   build:  mpl -output v2 v2.mlb          (v2.mlb also pulls in tokenizer.sml)
-   run:    ./v2 @mpl procs 8 -- in.ppm out.bin [gx gy [vlm]]
+   build:  make                           (driver in main.mlb)
+   run:    ./main @mpl procs 8 -- v2 in.ppm out.bin [gx gy] [s_min=8 s_max=64 bins=16 tau0=1.0 alpha=6.0 r=2]
              gx = -1 turns gaze off
-             vlm = tiny (default, 2x2 tokens) | llava | paligemma | qwen2vl | a patch size like 16
+             r = 2 (default, 2x2 tokens) | llava | paligemma | qwen2vl | a patch size like 16
 
    Same split rule, leaf order and output file as v1, so `cmp v1.bin v2.bin` is the checker.
 
@@ -19,15 +19,12 @@
    Nodes of every level are stored tile by tile, in Z-order inside each tile:
      node i's children (one level below) are 4i .. 4i+3, and its parent is i div 4. *)
 
-(* ---------------- parameters ---------------- *)
-val smin  = 8      (* smallest square side, in pixels *)
-val smax  = 64     (* tile side = biggest square *)
-val bins  = 16     (* histogram bins *)
-val tau0  = 1.0    (* entropy bar at the gaze point -- keep equal to v1 *)
-val alpha = 6.0    (* gaze strength; 0.0 turns gaze off -- keep equal to v1 *)
-val grain = 16     (* nodes per sequential chunk in parfor *)
+structure V2 =
+struct
 
-type image = {w: int, h: int, c: int, px: Word8Vector.vector} (* w = columns, h = rows, c = channels *)
+type image = Image.image (* row-major, c channels *)
+type parameters = Image.parameters
+val grain = 16     (* nodes per sequential chunk in parfor *)
 
 (* ---------------- small helpers ---------------- *)
 (* for i = lo to hi - 1 do f i *)
@@ -40,17 +37,30 @@ fun log2Int n = if n <= 1 then 0 else 1 + log2Int (n div 2)
 
 fun log2 v = Math.ln v / Math.ln 2.0
 
-(* ---------------- get channel ---------------- *)
-(* x = column; y = row; k = channel *)
-fun channel ({w, c, px, ...} : image) (x, y, k) = Word8.toInt (Word8Vector.sub (px, (y*w + x) * c + k))
+fun timeMs f =
+  let val t0 = Time.now ()
+      val result = f ()
+  in (result, LargeInt.toString (Time.toMilliseconds (Time.- (Time.now (), t0)))) end
+
+(* ---------------- main ---------------- *)
+(* Everything below depends on the command-line parameters and the image, so it lives inside main.
+   smin, smax, bins, tau0, alpha keep their old names, so the algorithm code is unchanged. *)
+
+fun main argv =
+let
+
+val {inFile, outFile, gaze, params = p : parameters, ...} = Image.args "v2" argv
+val smin  = #s_min p     (* smallest square side, in pixels *)
+val smax  = #s_max p     (* tile side = biggest square *)
+val bins  = #bins p      (* histogram bins *)
+val tau0  = #tau0 p      (* entropy bar at the gaze point -- keep equal to v1 *)
+val alpha = #alpha p     (* gaze strength; 0.0 turns gaze off -- keep equal to v1 *)
+val patch = #r p         (* side of every output patch, in pixels *)
 
 (* ---------------- brightness + bins ---------------- *)
 fun bin v = v * bins div 256
 (* brightness used by the split rule, computed on the fly: no grayscale copy of the image *)
-fun bright (img : image) (x, y) =
-  if #c img = 1 then channel img (x, y, 0)
-  else (299 * channel img (x, y, 0) + 587 * channel img (x, y, 1)
-        + 114 * channel img (x, y, 2)) div 1000
+val bright = Image.bright
 
 (* ---------------- tile layout (does not depend on the image) ---------------- *)
 val side          = smax div smin       (* leaf blocks per tile side: 8 *)
@@ -89,45 +99,7 @@ fun entropyAt (hist : int array, i, total) =
 
 (* ---------------- 1. read image ---------------- *)
 
-fun readImage file : image =
-  let
-    val ins = BinIO.openIn file
-    val b = BinIO.inputAll ins before BinIO.closeIn ins
-    val pos = ref 0
-    fun ch () = Char.chr (Word8.toInt (Word8Vector.sub (b, !pos)))
-    fun skip () =
-      if Char.isSpace (ch ()) then (pos := !pos + 1; skip ())
-      else if ch () = #"#" then (while ch () <> #"\n" do pos := !pos + 1; skip ())
-      else ()
-    fun token () =
-      let val _ = skip ()
-          val start = !pos
-          val _ = while not (Char.isSpace (ch ())) do pos := !pos + 1
-      in Byte.unpackStringVec (Word8VectorSlice.slice (b, start, SOME (!pos - start))) end
-    val c = case token () of "P5" => 1 | "P6" => 3 | _ => raise Fail "need binary PGM (P5) or PPM (P6)"
-    val w = valOf (Int.fromString (token ()))
-    val h = valOf (Int.fromString (token ()))
-    val _ = token ()                (* maxval, assumed 255 *)
-    val _ = pos := !pos + 1         (* one whitespace byte before pixel data *)
-  in
-    {w = w, h = h, c = c,
-     px = Word8VectorSlice.vector (Word8VectorSlice.slice (b, !pos, SOME (w * h * c)))}
-  end
-
-fun toInt s = valOf (Int.fromString s)
-
-fun gazeOf (gx, gy) = if toInt gx < 0 then NONE else SOME (toInt gx, toInt gy)
-
-val (inFile, outFile, gaze, vlm) =
-  case CommandLine.arguments () of
-    [inp, out]               => (inp, out, NONE, "tiny")
-  | [inp, out, gx, gy]       => (inp, out, gazeOf (gx, gy), "tiny")
-  | [inp, out, gx, gy, name] => (inp, out, gazeOf (gx, gy), name)
-  | _ => raise Fail "usage: v2 in.ppm out.bin [gx gy [vlm]]"
-
-val patch = Tokenizer.patchFor vlm     (* side of every output patch, in pixels *)
-
-val img = readImage inFile
+val img = Image.readImage inFile
 
 val _ = if #w img mod smax <> 0 orelse #h img mod smax <> 0
         then raise Fail ("width and height must be multiples of " ^ Int.toString smax)
@@ -292,16 +264,16 @@ fun pack (start : int array) : (int * int * int) vector =
     val _ = ForkJoin.parfor 1 (0, numChunks) countChunk
 
     (* (b) exclusive scan: few chunks (about 30), so a plain sequential loop *)
-    val offsets = Array.array (numChunks, 0)
+    val osets = Array.array (numChunks, 0)
     val total = ref 0
     val _ = loop (0, numChunks) (fn ch =>
-              (Array.update (offsets, ch, !total); total := !total + Array.sub (counts, ch)))
+              (Array.update (osets, ch, !total); total := !total + Array.sub (counts, ch)))
 
     (* (c) write *)
     val out = Array.array (!total, (0, 0, 0))
     fun writeChunk ch =
       let val (lo, hi) = range ch
-          val pos = ref (Array.sub (offsets, ch))
+          val pos = ref (Array.sub (osets, ch))
           fun put j =
             let val lvl = Array.sub (start, j)
             in if lvl < 0 then ()
@@ -316,12 +288,7 @@ fun pack (start : int array) : (int * int * int) vector =
 (* ---------------- 7. tokens + output ---------------- *)
 (* in tokenizer.sml: every leaf -> one patch x patch x c patch, shared with v1 *)
 
-(* ---------------- main ---------------- *)
-
-fun timeMs f =
-  let val t0 = Time.now ()
-      val result = f ()
-  in (result, LargeInt.toString (Time.toMilliseconds (Time.- (Time.now (), t0)))) end
+(* ---------------- run ---------------- *)
 
 val (leaves, treeMs) = timeMs (fn () =>
   let
@@ -339,3 +306,6 @@ val _ = Tokenizer.writeOut outFile img patch leaves toks
 val _ = print ("leaves " ^ Int.toString (Vector.length leaves)
                ^ "  patch " ^ Int.toString patch
                ^ "  tree " ^ treeMs ^ " ms  tokens " ^ tokMs ^ " ms\n")
+in () end
+
+end
