@@ -20,22 +20,34 @@ NYU Parallel Computing (Fall 2026) final project · Julia Gontijo Lopes, Mackenz
 
 ### What's in the repo
 
+```
+Makefile, README.md
+src/        the MaPLe programs (.sml) and their build files (.mlb)
+scripts/    Python and shell tools: get data, benchmark, render pictures, VLM test
+data/       frame folders with gaze.csv (the frames themselves are not in git)
+results/    our results
+main, v1 … v4   built by make (not in git)
+```
+
 | File | What it is |
 |---|---|
-| `v1.sml` | **V1, top-down.** Recursive fork-join: each square counts its pixels and, if busy, forks 4 children in parallel. Tiles are built in parallel. |
-| `v2.sml` | **V2, bottom-up.** Counts every 8 px block once (`parfor`), merges 4 child histograms into their parent level by level, decides splits, then packs the leaves with scan + filter. Same output as V1. |
-| `v3.sml` | **V3, split-and-merge segmentation.** V2's split, then neighbouring leaves with similar histograms are merged into regions (parallel label propagation). |
-| `v4.sml` | **V4, several gaze points.** V1 where each square uses the distance to its *nearest* gaze point. With one gaze point it is exactly V1. |
-| `tokenizer.sml` | Shared by V1, V2, V4: turns every leaf into a P×P×c patch (P = 2 by default, or a VLM's patch size). |
-| `*.mlb` | MaPLe build files (pull in the parallel library and `tokenizer.sml`). |
-| `v1_base.sml`, `v2_base.sml` | Checkpoints before the shared tokenizer was added. |
-| `v1_deep`, `v1_t0.5`, `v1_t0.25`, `v2_t0.5`, `v2_t0.25`, `v2_fov` (`.sml` + `.mlb`) | Copies of V1/V2 with different settings, made for the experiments in section 5. |
-| `aea_preprocess.py` | Aria Everyday Activities recording → undistorted PPM frames + `gaze.csv`. |
-| `gen_big_frame.py` | Generates the synthetic 24576 × 16384 "city at dusk" test frame. |
-| `bench.sh`, `summarize.py` | Timing sweep (versions × frames × core counts) and its summary table and plot. |
-| `render.sh`, `render_quadtree.py`, `render_regions.py` | Pictures: quadtree outlines + token mosaic (V1/V2/V4), regions (V3). |
-| `to_vlm.py` | Output file → tensors a VLM vision encoder takes. |
-| `make_vlm_set.py`, `ask_vlm.py` | The VLM test: build full / foveated / uniform images, ask a VLM questions on Hugging Face, score. |
+| `src/v1.sml` | **V1, top-down.** Recursive fork-join: each square counts its pixels and, if busy, forks 4 children in parallel. Tiles are built in parallel. |
+| `src/v2.sml` | **V2, bottom-up.** Counts every 8 px block once (`parfor`), merges 4 child histograms into their parent level by level, decides splits, then packs the leaves with scan + filter. Same output as V1. |
+| `src/v3.sml` | **V3, split-and-merge segmentation.** V2's split, then neighbouring leaves with similar histograms are merged into regions (parallel label propagation). |
+| `src/v4.sml` | **V4, several gaze points.** V1 where each square uses the distance to its *nearest* gaze point. With one gaze point it is exactly V1. |
+| `src/tokenizer.sml` | Shared by V1, V2, V4: turns every leaf into a P×P×c patch (P = 2 by default, or a VLM's patch size). |
+| `src/Image.sml` | Shared by every program: reads PPM/PGM, writes the token file, and parses the command line (gaze points and `key=value` settings, section 3). |
+| `src/SeqBaseline.sml` | Sequential reference (V2's bottom-up method on one core). Gives exactly V1's output. |
+| `src/Checker.sml` | Output checker (header, leaf shapes, leaf order). Work in progress. |
+| `src/Main.sml`, `src/main.mlb` | `./main`: one driver for everything above (`./main v1 …`, `./main baseline …`, `./main checker …`). |
+| `src/v1.mlb` … `v4.mlb`, `src/run_v1.sml` … `run_v4.sml` | Standalone `./v1` … `./v4`, one version per binary. Use these for timing (section 7). |
+| `Makefile` | `make` builds `./main`; `make versions` builds `./v1` … `./v4` (binaries go in the repo root). |
+| `scripts/aea_preprocess.py` | Aria Everyday Activities recording → undistorted PPM frames + `gaze.csv`. |
+| `scripts/gen_big_frame.py` | Generates the synthetic 24576 × 16384 "city at dusk" test frame. |
+| `scripts/bench.sh`, `scripts/summarize.py` | Timing sweep (versions × frames × core counts) and its summary table and plot. |
+| `scripts/render.sh`, `scripts/render_quadtree.py`, `scripts/render_regions.py` | Pictures: quadtree outlines + token mosaic (V1/V2/V4), regions (V3). |
+| `scripts/to_vlm.py` | Output file → tensors a VLM vision encoder takes. |
+| `scripts/make_vlm_set.py`, `scripts/ask_vlm.py` | The VLM test: build full / foveated / uniform images, ask a VLM questions on Hugging Face, score. |
 | `results/` | Our results (timings, renders, VLM answers). |
 
 ---
@@ -62,14 +74,14 @@ pip install projectaria-tools                # only to extract Aria frames (aea_
 
 ## 2. Get the data
 
-All programs read binary **PPM (P6, color)** or **PGM (P5, gray)**, with width and height multiples of `smax` (64). Each frame folder has a `gaze.csv`: `frame_index,file,timestamp_ns,gx,gy` (`-1,-1` = no gaze).
+All programs read binary **PPM (P6, color)** or **PGM (P5, gray)**, with width and height multiples of `s_max` (64). Each frame folder has a `gaze.csv`: `frame_index,file,timestamp_ns,gx,gy` (`-1,-1` = no gaze).
 
 **a) Real smart-glasses frames: Aria Everyday Activities** (1408 × 1408, real eye gaze)
 ```bash
 # 1. download one recording + its eye gaze (needs the AEA download URLs file from projectaria.com)
 aria_dataset_downloader -c aea_urls.json -o aea -l loc5_script4_seq6_rec1 -d 0 4
 # 2. extract every 30th frame (20 frames), undistorted, with gaze in pixel coordinates
-python aea_preprocess.py aea/loc5_script4_seq6_rec1 data/frames/loc5_script4_seq6_rec1 --every 30 --max-frames 20
+python scripts/aea_preprocess.py aea/loc5_script4_seq6_rec1 data/frames/loc5_script4_seq6_rec1 --every 30 --max-frames 20
 ```
 `data/frames/loc5_script4_seq6_rec1/gaze.csv` (in the repo) lists the gaze of every frame. Frame 0 has none; frame 30 looks at the phone (`785 662`). Frames are stored sideways, the way Aria records them.
 
@@ -86,36 +98,38 @@ Its `gaze.csv` puts the gaze at the center (`7264 4192`).
 
 **c) Synthetic city** (24576 × 16384, 403 M pixels, about 6–10 min to generate):
 ```bash
-python gen_big_frame.py /tmp/$USER/frames/big        # writes frame_000000.ppm, gaze.csv (7372 8192), preview.png
+python scripts/gen_big_frame.py /tmp/$USER/frames/big        # writes frame_000000.ppm, gaze.csv (7372 8192), preview.png
 ```
 
 ---
 
 ## 3. Build
 
-Always compile the **`.mlb`** file, not the `.sml` (the `.mlb` adds MaPLe's parallel library, and `tokenizer.sml` for V1, V2, V4):
 ```bash
-mpl -output v1 v1.mlb
-mpl -output v2 v2.mlb
-mpl -output v3 v3.mlb
-mpl -output v4 v4.mlb
+make             # ./main: every version + baseline + checker, one binary
+make versions    # ./v1 ./v2 ./v3 ./v4: one version per binary (use these for timing)
+make v2          # just one of them
+make clean       # remove all five binaries
 ```
+Both compile with `mpl -default-type int64 -default-type word64` (see the `Makefile`). If you call `mpl` yourself, compile the **`.mlb`**, not the `.sml`.
 
-Settings are constants at the top of each `.sml`. Keep them **equal in V1 and V2**, or the two build different trees:
+Settings are **command-line options**, `key=value`, after the file names and gaze. The defaults are in `src/Image.sml` and are the same for every version, so V1 and V2 build the same tree unless you give them different options:
 
 | Setting | Default | Meaning |
 |---|---|---|
-| `smin` | 8 | smallest square side (px) |
-| `smax` | 64 | tile side = biggest square; image sides must be multiples of it |
+| `s_min` | 8 | smallest square side (px) |
+| `s_max` | 64 | tile side = biggest square; image sides must be multiples of it |
 | `bins` | 16 | brightness histogram bins |
 | `tau0` | 1.0 | entropy bar at the gaze (bits, max 4) — lower = more splitting |
 | `alpha` | 6.0 | how fast the bar rises away from the gaze (0 = gaze ignored) |
-| `grain` | V1: 4096 **pixels**; V2/V3: 16 **nodes** | when to stop forking. **Different units:** don't copy V2's value into V1 (a small V1 grain makes `histRows` recurse forever) |
-| `mergeDelta` | 0.35 (V3 only) | how similar two neighbouring leaves must be to join a region |
+| `r` | 2 | patch side of every token: a number, or `tiny` (2), `llava` (14), `paligemma` (14), `qwen2vl` (28) |
+| `delta` | 0.35 (V3 only) | how similar two neighbouring leaves must be to join a region |
+
+An unknown option is an error. One setting is still a constant in the code: `grain` (V1/V4: 4096 **pixels**; V2/V3: 16 **nodes**), when to stop forking. **Different units:** don't copy V2's value into V1 (a small V1 grain makes `histRows` recurse forever).
 
 The split rule, used by every version:
 ```
-split a square (bigger than smin)  if   H  >  tau0 · (1 + alpha · d / n)
+split a square (bigger than s_min)  if   H  >  tau0 · (1 + alpha · d / n)
    H = entropy of its 16-bin brightness histogram (0 = flat … 4 bits = very busy)
    d = distance from the gaze (V4: the nearest gaze) to the square,  n = max(width, height)
 ```
@@ -124,17 +138,18 @@ split a square (bigger than smin)  if   H  >  tau0 · (1 + alpha · d / n)
 
 ## 4. Run each version
 
-General form (`procs N` = number of cores):
+General form (`procs N` = number of cores), with the standalone binary or through `./main`, which take the same arguments:
 ```bash
-./vX @mpl procs N -- input.ppm output.bin [gaze…] [vlm]
+./vX @mpl procs N -- input.ppm output.bin [gx gy] [key=value …]
+./main @mpl procs N -- vX input.ppm output.bin [gx gy] [key=value …]
 ```
-`vlm` sets the patch size of each token: `tiny` (2×2, default), `llava` (14), `paligemma` (14), `qwen2vl` (28), or a number.
+Gaze `-1 -1` (or none) = gaze off. Only V4 takes more than one gaze pair. Settings are listed in section 3; `r=` sets the patch size of each token (`r=qwen2vl`, `r=14`, …).
 
 ```bash
 G=data/frames/loc5_script4_seq6_rec1/frame_000030.ppm
 
 # V1 — top-down
-./v1 @mpl procs 16 -- $G out_v1.bin 785 662           # prints: leaves 1678  patch 2  tree … ms  tokens … ms
+./v1 @mpl procs 16 -- $G out_v1.bin 785 662           # prints: leaves 1678  tree … ms  tokens … ms
 ./v1 @mpl procs 16 -- $G out_v1.bin -1 -1             # gaze off
 
 # V2 — bottom-up (same output file as V1)
@@ -148,26 +163,32 @@ cmp out_v1.bin out_v2.bin && echo identical            # the correctness check
 ./v4 @mpl procs 16 -- $G out_v4.bin 785 662 408 612    # phone + TV; prints: gazes 2  leaves 2137 …
 
 # tokens sized for a real VLM
-./v2 @mpl procs 16 -- $G out_qwen.bin 785 662 qwen2vl
+./v2 @mpl procs 16 -- $G out_qwen.bin 785 662 r=qwen2vl
+
+# the sequential reference, and the same run through the driver
+./main baseline $G out_base.bin 785 662
+cmp out_v1.bin out_base.bin && echo identical
 ```
 
 **Look at the results:**
 ```bash
-python render_quadtree.py $G out_v1.bin out_v1.png 785 662   # left: squares; right: what the model sees
-python render_regions.py  $G regions.bin regions.png          # V3: region borders + average colors
-python to_vlm.py out_qwen.bin out_qwen.npz --vlm qwen2vl      # patches as (N, 3, P, P) normalized tensors
+python scripts/render_quadtree.py $G out_v1.bin out_v1.png 785 662   # left: squares; right: what the model sees
+python scripts/render_regions.py  $G regions.bin regions.png          # V3: region borders + average colors
+python scripts/to_vlm.py out_qwen.bin out_qwen.npz --vlm qwen2vl      # patches as (N, 3, P, P) normalized tensors
 ```
 
 ---
 
 ## 5. Experiments
 
-Run from the project folder. Long runs: use `tmux new -s run` (detach with Ctrl-B then D, come back with `tmux attach -t run`).
+Run from the repo root after `make versions`. Long runs: use `tmux new -s run` (detach with Ctrl-B then D, come back with `tmux attach -t run`).
+
+The experiments used to need a copy of V1/V2 per setting (`v1_t0.5`, `v1_deep`, `v2_fov`, …). Settings are now options, so each experiment is the same binary with different `key=value` arguments. Our results below were measured with those copies; each one gives byte-identical output to the options shown.
 
 ### 5.0 Correctness: V1 and V2 build the same tree
 ```bash
 source ~/aria_env/bin/activate
-./render.sh s8-64_t1_a6            # TAG = a name for the current settings
+scripts/render.sh s8-64_t1_a6            # TAG = a name for the current settings
 ```
 Runs V1, V2, V3 once per frame at 16 cores, checks `cmp v1.bin v2.bin`, and renders pictures to `results/TAG/` (`.bin` files go to `/tmp/$USER/bins/TAG`).
 **Tells you:** whether the two algorithms agree. They must print `check: v1 and v2 outputs are identical`; if not, their settings differ.
@@ -175,18 +196,18 @@ Runs V1, V2, V3 once per frame at 16 cores, checks `cmp v1.bin v2.bin`, and rend
 
 ### 5.1 Scaling: how fast is each version on 1 → 16 cores?
 ```bash
-./bench.sh s8-64_t1_a6 2>&1 | tee results/s8-64_t1_a6.log
-python summarize.py results/s8-64_t1_a6/times.csv
+scripts/bench.sh s8-64_t1_a6 2>&1 | tee results/s8-64_t1_a6.log
+python scripts/summarize.py results/s8-64_t1_a6/times.csv
 ```
-3 frames × V1/V2/V3 × 1, 2, 4, 8, 16 cores × 3 repeats → `times.csv`; `summarize.py` prints medians, speedup over 1 core, and V2-vs-V1, and saves `summary.csv` + `speedup.png`. (Edit `ROOT`, `PROCS` and `REPS` at the top of `bench.sh`.)
+3 frames × V1/V2/V3 × 1, 2, 4, 8, 16 cores × 3 repeats → `times.csv`; `summarize.py` prints medians, speedup over 1 core, and V2-vs-V1, and saves `summary.csv` + `speedup.png`. (Edit `PROCS` and `REPS` at the top of `scripts/bench.sh`; it finds the repo by itself.)
 **Tells you:** how well each version uses more cores, and which is faster.
 **Our result:** on 16 cores V1 reaches about 15× speedup and V2 about 11×. V1 is faster on every frame (city: 2.6 s vs 4.8 s).
 
 ### 5.2 Is it the grain? (V2, grain 16 vs 1024)
 ```bash
-sed 's/^val grain = 16 /val grain = 1024 /' v2.sml > v2g.sml
-printf '$(SML_LIB)/basis/basis.mlb\n$(SML_LIB)/basis/fork-join.mlb\ntokenizer.sml\nv2g.sml\n' > v2g.mlb
-mpl -output v2g v2g.mlb
+sed 's/^val grain = 16 /val grain = 1024 /' src/v2.sml > src/v2g.sml       # grain is still a constant, so this one needs a copy
+sed 's/^v2.sml/v2g.sml/' src/v2.mlb > src/v2g.mlb
+mpl -default-type int64 -default-type word64 -output v2g src/v2g.mlb
 F=/tmp/$USER/frames/big/frame_000000.ppm
 for v in v2 v2g v2 v2g; do echo -n "$v: "; ./$v @mpl procs 16 -- $F /dev/null 7372 8192; done
 ```
@@ -195,28 +216,25 @@ for v in v2 v2g v2 v2g; do echo -n "$v: "; ./$v @mpl procs 16 -- $F /dev/null 73
 
 ### 5.3 Why V1 wins: how busy is the image? (`tau0` 1.0 / 0.5 / 0.25)
 ```bash
-for t in 0.5 0.25; do for v in v1 v2; do
-  sed "s/^val tau0  = 1.0 /val tau0  = $t /" $v.sml > ${v}_t$t.sml
-  sed "s/$v.sml/${v}_t$t.sml/" $v.mlb > ${v}_t$t.mlb && mpl -output ${v}_t$t ${v}_t$t.mlb
-done; done
 F=/tmp/$USER/frames/big/frame_000000.ppm
 for t in 0.5 0.25; do for p in 1 16; do for v in v1 v2 v1 v2; do
-  echo -n "tau0 $t procs $p $v: "; ./${v}_t$t @mpl procs $p -- $F /dev/null 7372 8192
+  echo -n "tau0 $t procs $p $v: "; ./$v @mpl procs $p -- $F /dev/null 7372 8192 tau0=$t
 done; done; done 2>&1 | tee tau_test.log
 ```
 **Tells you:** whether V1 vs V2 depends on how much the tree splits. V1 re-reads pixels at every level it splits through (cost grows with splitting); V2 always does the same full pass plus big histogram arrays (cost is flat).
 **Our result** (city, 1 core, tree time): `tau0` 1.0 → V1 29 s / V2 42 s; 0.5 → 38 / 43; 0.25 (1.4 M leaves) → 58 / **43, V2 wins**. On 16 cores they almost tie (3.8 / 4.1 s): V2 scales worse, probably because its arrays live in main memory shared by all cores (a hypothesis; not profiled). At the default settings 93% of the city's tiles never split, which is why V1 wins there.
 
-### 5.4 How deep can we go? (`smin`/`smax` 8–64 vs 4–128)
+### 5.4 How deep can we go? (`s_min`/`s_max` 8–64 vs 4–128)
 ```bash
-sed 's/^val smin  = 8 /val smin  = 4 /; s/^val smax  = 64 /val smax  = 128 /' v1.sml > v1_deep.sml
-sed 's/v1.sml/v1_deep.sml/' v1.mlb > v1_deep.mlb && mpl -output v1_deep v1_deep.mlb
 G=data/frames/loc5_script4_seq6_rec1/frame_000030.ppm; C=/tmp/$USER/frames/big/frame_000000.ppm
-for v in v1 v1_deep; do ./$v @mpl procs 16 -- $G /tmp/$USER/$v.bin 785 662; done          # pictures
-python render_quadtree.py $G /tmp/$USER/v1_deep.bin results/slides/depth_deep.png 785 662
-for v in v1 v1_deep v1 v1_deep v1 v1_deep; do echo -n "$v: "; ./$v @mpl procs 16 -- $C /dev/null 7372 8192; done   # time
+DEEP="s_min=4 s_max=128"
+./v1 @mpl procs 16 -- $G /tmp/$USER/v1.bin 785 662                      # pictures
+./v1 @mpl procs 16 -- $G /tmp/$USER/v1_deep.bin 785 662 $DEEP
+python scripts/render_quadtree.py $G /tmp/$USER/v1_deep.bin results/slides/depth_deep.png 785 662
+for d in "" "$DEEP" "" "$DEEP" "" "$DEEP"; do                            # time
+  echo -n "[$d] "; ./v1 @mpl procs 16 -- $C /dev/null 7372 8192 $d; done
 ```
-(`smax = 128` needs sides that are multiples of 128: the glasses and city frames work, Webb doesn't.)
+(`s_max=128` needs sides that are multiples of 128: the glasses and city frames work, Webb doesn't.)
 **Tells you:** what a deeper tree buys and costs.
 **Our result:** deeper = sharper around the gaze and chunkier elsewhere. Glasses: 1,678 → 3,085 pieces (11 → 14 ms). City: 104,784 → 31,944 pieces (big boring areas merge into 128 px squares) in about the same time (1.8 → 1.9 s).
 
@@ -225,17 +243,16 @@ for v in v1 v1_deep v1 v1_deep v1 v1_deep; do echo -n "$v: "; ./$v @mpl procs 16
 G=data/frames/loc5_script4_seq6_rec1/frame_000030.ppm
 ./v2 @mpl procs 16 -- $G /tmp/$USER/nogaze.bin -1 -1
 ./v2 @mpl procs 16 -- $G /tmp/$USER/gaze.bin 785 662
-python render_quadtree.py $G /tmp/$USER/nogaze.bin results/slides/loc5_nogaze.png
+python scripts/render_quadtree.py $G /tmp/$USER/nogaze.bin results/slides/loc5_nogaze.png
 ```
 **Tells you:** how many tokens knowing where you look saves, with everything else fixed.
 **Our result:** 8,197 → 1,678 pieces (about 5× fewer), same speed. A uniform 8 px grid would be 30,976.
 
 ### 5.6 Two gaze points (V4)
 ```bash
-mpl -output v4 v4.mlb
 ./v4 @mpl procs 16 -- $G /dev/null 785 662                                # check: must print leaves 1678 (= V1)
 ./v4 @mpl procs 16 -- $G /tmp/$USER/two_gaze.bin 785 662 408 612          # phone + TV
-python render_quadtree.py $G /tmp/$USER/two_gaze.bin results/slides/two_gaze.png
+python scripts/render_quadtree.py $G /tmp/$USER/two_gaze.bin results/slides/two_gaze.png
 C=/tmp/$USER/frames/big/frame_000000.ppm                                  # time: 1 vs 2 gazes
 for g in "7372 8192" "7372 8192 17000 6000" "7372 8192" "7372 8192 17000 6000"; do
   echo -n "[$g] "; ./v4 @mpl procs 16 -- $C /dev/null $g; done
@@ -245,19 +262,17 @@ for g in "7372 8192" "7372 8192 17000 6000" "7372 8192" "7372 8192 17000 6000"; 
 
 ### 5.7 Does a VLM still understand the image?
 ```bash
-# a more compressed setting: pieces 16-128 px, 14 px patches
-sed 's/^val smin  = 8 /val smin  = 16 /; s/^val smax  = 64 /val smax  = 128 /' v2.sml > v2_fov.sml
-sed 's/v2.sml/v2_fov.sml/' v2.mlb > v2_fov.mlb && mpl -output v2_fov v2_fov.mlb
-
 # 1. three upright images per frame + token counts
-python make_vlm_set.py ./v2_fov llava data/frames/loc5_script4_seq6_rec1 results/vlm_set \
-       frame_000030 frame_000120 frame_000240 frame_000360 frame_000480
+#    a more compressed setting: pieces 16-128 px (s_min=16 s_max=128), 14 px patches (llava)
+#    arguments with "=" are passed on to the program
+python scripts/make_vlm_set.py ./v2 llava data/frames/loc5_script4_seq6_rec1 results/vlm_set \
+       frame_000030 frame_000120 frame_000240 frame_000360 frame_000480 s_min=16 s_max=128
 # 2. questions: 2 about where the person looks + 2 about the background, per frame
-python ask_vlm.py template results/vlm_set        # then fill in results/vlm_set/questions.csv (ours is in the repo)
+python scripts/ask_vlm.py template results/vlm_set        # then fill in results/vlm_set/questions.csv (ours is in the repo)
 # 3. ask the VLM (put your token in HF_TOKEN in ask_vlm.py, or: export HF_TOKEN=hf_...; don't commit it)
-python ask_vlm.py ask results/vlm_set              # 60 requests → answers.csv
+python scripts/ask_vlm.py ask results/vlm_set              # 60 requests → answers.csv
 # 4. fill the "score" column of answers.csv (1 / 0.5 / 0), then
-python ask_vlm.py summarize results/vlm_set
+python scripts/ask_vlm.py summarize results/vlm_set
 ```
 The three versions: **full** (about 10,201 tokens at 14 px), **foveated** (ours, one token per leaf), and **uniform** (the same number of tokens as ours, spread evenly). Each image goes to the model in a fresh request with one question. We used `Qwen/Qwen3-VL-30B-A3B-Instruct` (set `MODEL` in `ask_vlm.py`; pick one your account's providers serve).
 **Tells you:** whether foveation keeps the information the model needs where the person is looking.
@@ -274,9 +289,10 @@ The model receives every version as a same-size image, so this measures **inform
 ### 5.8 Segmentation (V3)
 ```bash
 ./v3 @mpl procs 16 -- $G /tmp/$USER/regions.bin 785 662
-python render_regions.py $G /tmp/$USER/regions.bin results/regions.png
+python scripts/render_regions.py $G /tmp/$USER/regions.bin results/regions.png
+./v3 @mpl procs 16 -- $G /tmp/$USER/regions.bin 785 662 delta=0.5     # fewer, bigger regions
 ```
-**Tells you:** whether the quadtree's histograms are enough to group the image into regions (walls, table, objects). Tune `mergeDelta`: more tiny regions → raise it; everything one blob → lower it. In `bench.sh`, V3 is timed as split + merge; the merge (label propagation, up to hundreds of rounds) dominates.
+**Tells you:** whether the quadtree's histograms are enough to group the image into regions (walls, table, objects). Tune `delta=`: more tiny regions → raise it; everything one blob → lower it. In `bench.sh`, V3 is timed as split + merge; the merge (label propagation, up to hundreds of rounds) dominates.
 
 ---
 
@@ -297,9 +313,11 @@ Leaves are in tile order (row by row), Z-order inside each tile.
 
 ## 7. Gotchas
 
-- **Compile the `.mlb`, not the `.sml`** — otherwise `Undefined structure: ForkJoin` or `Undefined structure: Tokenizer`.
-- **`grain` means pixels in V1 and nodes in V2/V3** (see section 3).
+- **Time the standalone `./v1` … `./v4`, not `./main`.** The same code is 2–4× slower in the tree step when every version is compiled into one binary (the compiler optimizes shared code less). Outputs are identical either way, so `./main` is fine for checking.
+- **Build with `make`.** If you call `mpl` yourself, compile the `.mlb`, not the `.sml` — otherwise `Undefined structure: ForkJoin`, `Tokenizer` or `Image`.
+- **Settings go after the gaze**, as `key=value`. The old positional VLM name (`… 785 662 llava`) is now an error: write `r=llava`.
+- **`grain` means pixels in V1/V4 and nodes in V2/V3** (see section 3).
 - **`gaze.csv` files have Windows line endings** (`\r`). The latest `bench.sh`/`render.sh` strip them; if a script prints a garbled line like `)= loc5 …`, or you parse the files yourself, strip `\r` (e.g. `tr -d '\r'`).
-- **Huge frames:** above about 700 M pixels a byte index no longer fits in 32 bits; compile with `mpl -default-type int64 …`.
+- **Huge frames:** above about 700 M pixels a byte index no longer fits in 32 bits. The `Makefile` already compiles with `-default-type int64`; keep it if you call `mpl` yourself.
 - **`/tmp` on `crunchy1` can be wiped** on reboot: regenerate the city frame with `gen_big_frame.py` if it's gone.
 - **Timings on a shared machine:** check `uptime` before benchmarking; alternate versions in the same loop (as the commands above do) so both see the same load.

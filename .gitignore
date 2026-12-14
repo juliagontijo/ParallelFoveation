@@ -1,4 +1,14 @@
 data/frames/**/*.ppm
+
+.DS_Store
+data/.DS_Store
+data/frames/.DS_Store
 *.ppm
 *.bin
 results/vlm_set/*.png
+# build output (make, make versions)
+/main
+/v1
+/v2
+/v3
+/v4
