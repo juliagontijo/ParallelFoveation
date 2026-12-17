@@ -1,7 +1,8 @@
 (*Checker.sml: checker for tokenized output
 
     build:  make (driver in main.mlb)
-    run:     ./main checker frame.ppm out.bin [gx gy] [smin=8 smax=64 bins=16 tau0=2.0 alpha=3.0 r=2]
+    run:     ./main checker frame.ppm out.bin [gx gy] [s_min=8 s_max=64 bins=16 tau0=1.0 alpha=6.0 r=2]
+             prints PASS or FAIL
 
     expecting output from programs to be as follows
         header: w, h, c, numLeaves, r = 5*4 bytes
@@ -66,7 +67,7 @@ struct
 
     (* process header data *)
     fun readHeader (v: Word8Vector.vector) : header option =
-        if Word8Vector.length v < 20 then (fail "expected >20 bytes im header"; NONE)
+        if Word8Vector.length v < 20 then (fail "file is shorter than the 20-byte header"; NONE)
         else SOME {w = read32(v, 0), h = read32(v, 4), c = read32(v, 8), count = read32(v, 12), r = read32(v, 16)}
 
     (* validate header data *)
@@ -109,7 +110,7 @@ struct
                                 andalso (x + s <= imgW) andalso (y + s <= imgH)
                 in
                     if valid then Array.update (validShape, i, valid)
-                    else fail "leaf not aligned with proper size and position"
+                    else fail ("leaf " ^ sq (x, y, s) ^ " has bad size or position")
                 end);
             validShape
         end
@@ -139,7 +140,7 @@ struct
         in 
             sum(0, 0)
         end
-
+    
     fun checkLeafOrder (check: checktype) (valid: bool array) = 
         let 
             val n = #count (#hd check)
@@ -165,13 +166,245 @@ struct
                         if leafID < !prev then fail "out of order"
                         else prev := leafID
                     end
+                else ())
+        end
+    
+    (* ensure that every pixel has been covered and is only touched once *)
+    fun checkPixelCoverage (check: checktype) (valid: bool array) =
+        let
+            val n = #count (#hd check)
+            val s_min = #s_min (#p check)
+            val s_max = #s_max (#p check)
+            val imgW = #w (#img check)
+            val imgH = #h (#img check)
+            val imgMap = Word8Array.array(imgW*imgH, 0w0)
+            val missing = ref false
+        in
+            loop (0, n) (fn i =>
+                if Array.sub(valid, i) then 
+                    let
+                        val x = leafX check i
+                        val y = leafY check i 
+                        val s = leafS check i 
+                    in
+                        loop (y, y+s) (fn py => 
+                            loop (x, x+s) (fn px =>
+                                let val pixID = (py*imgW)+ px
+                                in 
+                                    if Word8Array.sub(imgMap, pixID) <> 0w0 then 
+                                        fail "overlaps"
+                                    else Word8Array.update(imgMap, pixID, 0w1)
+                                end)) end
+                else ()); 
+            loop (0, imgW*imgH) (fn p => 
+                if Word8Array.sub(imgMap, p) = 0w0 then missing := true
+                else ()); 
+            if !missing then fail "some pixels not covered"
+            else ()
+        end
+    
+    (* check that splits occurred properly *)
+    fun checkRuleSplits (check: checktype) (valid: bool array) =
+        let
+            val n = #count (#hd check)
+            val param = #p check
+            val s_min = #s_min (#p check)
+            val s_max = #s_max (#p check)
+            val imgW = #w (#img check)
+            val imgH = #h (#img check)
+            val cellsPerTile = s_max div s_min
+            val levels = intLog2 cellsPerTile
+            (* one "already checked" map per square size; level l has size s_min * 2^l, and
+               level levels is the s_max tile, so there are levels + 1 of them *)
+            val seen = Vector.tabulate (levels + 1, fn l =>
+                let val size = s_min * pow2 l
+                in Array.array((imgW div size) * (imgH div size), false)
+                end)
+
+            val cLogTable = Vector.tabulate (s_max * s_max + 1, fn k => 
+                    if k = 0 then 0.0 else real k * log2 (real k))
+
+            fun histogram (x, y, s) = 
+                let 
+                    val bins = #bins (#p check)
+                    val num = Array.array (bins, 0)
+                in
+                  loop (y, y + s) (fn yy =>
+                    loop (x, x + s) (fn xx =>
+                      let val k = Image.bright (#img check) (xx, yy) * bins div 256
+                      in Array.update (num, k, Array.sub (num, k) + 1) end));
+                  num
+                end
+
+            fun entropy hist total = log2 (real total) - Array.foldl (fn (k, acc) 
+                                        => acc + Vector.sub (cLogTable, k)) 0.0 hist / real total
+
+
+            fun gazeDist (gx, gy) (x, y, size) = 
+                let
+                    val dx = Int.max(Int.max(x-gx, gx-(x+size-1)), 0)
+                    val dy = Int.max(Int.max(y-gy, gy-(y+size-1)), 0)
+                in Math.sqrt(real (dx*dx + dy*dy))
+            end
+
+            fun threshold sq =
+                case (#gaze check) of
+                    NONE => #tau0 param
+                |   SOME g => #tau0 param * (1.0 + #alpha param * gazeDist g sq / real (Int.max (imgW, imgH)))
+    
+            fun calcRule (x, y, s) =
+                if s <= s_min then (false, false)
                 else 
-                    ())
+                    let 
+                        val e = entropy (histogram (x, y, s)) (s * s)
+                        val t = threshold (x, y, s)
+                    in
+                        (e > t, Real.abs (e - t) <= tieEps)
+                    end
+
+            (* if entropy and threshold are equal up to rounding, either answer is accepted *)
+            fun expectSplit (name, x, y, s) =
+                case calcRule (x, y, s) of
+                    (_, true) => numTies := !numTies + 1
+                |   (true, _) => ()
+                |   (false, _) => fail (name ^ " was split, but the rule says keep it whole")
+
+            fun expectLeaf (x, y, s) =
+                case calcRule (x, y, s) of
+                    (_, true) => numTies := !numTies + 1
+                |   (false, _) => ()
+                |   (true, _) => fail ("leaf " ^ sq (x, y, s) ^ " should have been split")
+
+        in
+            loop (0, n) (fn i =>
+                if Array.sub(valid, i) then 
+                    let
+                        val x = leafX check i
+                        val y = leafY check i 
+                        val s = leafS check i 
+                        fun moveUp l = 
+                            if l > levels then ()
+                            else 
+                                let
+                                    val sz = s_min * pow2 l
+                                    val ax = (x div sz) * sz
+                                    val ay = (y div sz) * sz
+                                    val idx = (ay div sz) * (imgW div sz) + (ax div sz)
+                                    val sn = Vector.sub (seen, l)
+                                in
+                                    (if Array.sub (sn, idx) then ()
+                                    else (Array.update (sn, idx, true);
+                                        expectSplit ("ancestor " ^ sq (ax, ay, sz), ax, ay, sz));
+                                    moveUp (l + 1))
+                                end
+                    in 
+                        (* the leaf itself must not split; every square containing it must *)
+                        expectLeaf (x, y, s);
+                        moveUp (intLog2 (s div s_min) + 1) 
+                    end
+                else ()) 
         end
 
-    fun main args = 
+    fun checkTokens (check: checktype) (valid: bool array) = 
         let
+            val n = #count (#hd check)
+            val params = #p check
+            val r = #r params
+            val c = #c (#img check)
+            val tb = r*r*c
         in
-            print("checker") 
-        end 
+            loop (0, n) (fn i =>
+                if Array.sub(valid, i) then 
+                    let
+                        val x = leafX check i
+                        val y = leafY check i 
+                        val s = leafS check i
+                        (* output pixel i covers a box of the leaf, like Tokenizer.tokenOf:
+                           start + i*s div r up to start + (i+1)*s div r, at least 1 px wide
+                           (a leaf smaller than r, e.g. s=8 with r=14, repeats pixels) *)
+                        fun first (base, i) = base + (i * s) div r
+                        fun stop (base, i) = Int.max (base + ((i + 1) * s) div r, first (base, i) + 1)
+                        val bad = ref false
+                    in
+                        loop (0, tb) (fn j =>
+                            if !bad then ()
+                            else
+                            let
+                                val (k, ch) = (j div c, j mod c)     (* output pixel k, channel ch *)
+                                val (u, v) = (k mod r, k div r)      (* its column and row in the token *)
+                                val (x0, x1) = (first (x, u), stop (x, u))
+                                val (y0, y1) = (first (y, v), stop (y, v))
+                                val sum = ref 0
+                                val () = loop (y0, y1) (fn yy =>
+                                        loop (x0, x1) (fn xx => sum := !sum + Image.channel (#img check) (xx, yy, ch)))
+                                val want = !sum div ((x1 - x0) * (y1 - y0))
+                                val got = getTokenByte check i j
+                            in
+                                if want = got then ()
+                                else ( bad := true
+                                    ; fail ("leaf " ^ Int.toString i ^ " " ^ sq (x, y, s) ^ ": token byte "
+                                            ^ Int.toString j ^ " is " ^ Int.toString got ^ ", expected "
+                                            ^ Int.toString want) )
+                            end)
+                    end
+                else ())
+        end
+
+    (* RUN ALL CHECKS *)
+
+    (* run one check and print how many errors it added *)
+    fun step name f =
+        let val errsBefore = !numErrs
+            val () = f ()
+            val added = !numErrs - errsBefore
+        in
+            print ("  " ^ name ^ ": " ^ (if added = 0 then "ok" else Int.toString added ^ (if added = 1 then " error" else " errors")) ^ "\n");
+            added = 0
+        end
+
+    (* same arguments as the program that wrote out.bin, so the checker knows its settings and gaze *)
+    fun main argv =
+        let
+            val {inFile, outFile, gaze, params = q, ...} = Image.args "checker" argv
+            val p : parameters = {s_min = #s_min q, s_max = #s_max q, bins = #bins q,
+                                  tau0 = #tau0 q, alpha = #alpha q, r = #r q}
+            val img = Image.readImage inFile
+            val ins = BinIO.openIn outFile
+            val bytes = BinIO.inputAll ins before BinIO.closeIn ins
+            val () = print ("checking " ^ outFile ^ " against " ^ inFile ^ "\n")
+            (* the later checks read leaves at offsets the header gives: stop if it is wrong *)
+            val () =
+                case readHeader bytes of
+                    NONE => print "  header: missing\n"
+                |   SOME hd =>
+                        let val check = {p = p, img = img, gaze = gaze, bytes = bytes, hd = hd}
+                        in
+                            if not (step "header" (fn () => ignore (checkHeader check))) then ()
+                            else
+                                let
+                                    val valid = ref (Array.array (0, false))
+                                    val _ = step "leaf shapes" (fn () => valid := checkLeafShape check)
+                                    val valid = !valid
+                                in
+                                    (* each check below skips leaves with a bad shape *)
+                                    ignore (step "leaf order" (fn () => checkLeafOrder check valid));
+                                    ignore (step "pixel coverage" (fn () => checkPixelCoverage check valid));
+                                    ignore (step "split rule" (fn () => checkRuleSplits check valid));
+                                    ignore (step "tokens" (fn () => checkTokens check valid));
+                                    print ("  leaves " ^ Int.toString (#count hd) ^ "\n")
+                                end
+                        end
+        in
+            if !numTies > 0 then
+                print ("  (" ^ Int.toString (!numTies) ^ " squares had entropy equal to the threshold "
+                       ^ "up to rounding: either split decision was accepted)\n")
+            else ();
+            if !numErrs = 0 then print "PASS\n"
+            else
+                (print ("FAIL: " ^ Int.toString (!numErrs) ^ (if !numErrs = 1 then " error" else " errors")
+                        ^ (if !numErrs > maxErrors then ", first " ^ Int.toString maxErrors ^ " shown" else "")
+                        ^ "\n");
+                 List.app (fn m => print ("  " ^ m ^ "\n")) (rev (!errors));
+                 OS.Process.exit OS.Process.failure)
+        end
 end
