@@ -8,6 +8,9 @@ prints three tables and writes results/TAG/summary.csv (+ speedup.png if matplot
   total ms  = step1 + step2   (tree + tokens for v1/v2, split + merge for v3)
   speedup   = median total at 1 core / median total at p cores, same version and frame
   v1 / v2   = how many times faster v2 is than v1, same frame and cores
+  baseline  = if the baseline was timed: how many times faster each version is than the
+              sequential baseline (the honest speedup: against the sequential program, not
+              against the parallel program on one core)
 """
 import csv
 import os
@@ -57,6 +60,20 @@ def main():
                 a, b = total.get(("v1", img, p)), total.get(("v2", img, p))
                 row.append(f"{a / b:>9.2f}x" if a and b else f"{'-':>10}")
             print(f"    {p:>5} " + "".join(row))
+
+    if "baseline" in versions:
+        others = [v for v in versions if v != "baseline"]
+        print("\nspeedup over the sequential baseline (baseline total at its core count / version total)")
+        for img in images:
+            base = next((total[("baseline", img, p)] for p in procs if ("baseline", img, p) in total), None)
+            if not base:
+                continue
+            print(f"\n  {img}   (baseline {base:.0f} ms)")
+            print("    procs " + "".join(f"{v:>10}" for v in others))
+            for p in procs:
+                row = [f"{base / total[(v, img, p)]:>9.2f}x" if total.get((v, img, p)) else f"{'-':>10}"
+                       for v in others]
+                print(f"    {p:>5} " + "".join(row))
 
     out = os.path.join(os.path.dirname(path), "summary.csv")
     with open(out, "w", newline="") as f:

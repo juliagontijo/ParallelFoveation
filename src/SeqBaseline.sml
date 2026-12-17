@@ -217,9 +217,14 @@ struct
             val img = Image.readImage inFile
             val p = {w = #w img, h = #h img, s_min = #s_min q, s_max = #s_max q, b = #bins q,
                      r = #r q, tau0 = #tau0 q, alpha = #alpha q, gaze = gaze}
+            (* the driver's steps, timed in two parts like v1 and v2: tree (histograms + leaves), tokens *)
             val t0 = Time.now ()
-            val {leafcount, xVals, yVals, sizeVals, tokens} = driver p img
+            val c_log = precalc_c_log (#s_max p * #s_max p)
+            val pyramid = calc_parent_hist p (calc_small_sq_hist p img)
+            val (leafcount, xVals, yVals, sizeVals) = pick_leaves p pyramid c_log
             val t1 = Time.now ()
+            val tokens = avg_leaves p img (leafcount, xVals, yVals, sizeVals)
+            val t2 = Time.now ()
             val per = #r q * #r q * #c img
             val leaves = Vector.tabulate (leafcount, fn i =>
                             (Array.sub (xVals, i), Array.sub (yVals, i), Array.sub (sizeVals, i)))
@@ -227,7 +232,8 @@ struct
                             Word8ArraySlice.vector (Word8ArraySlice.slice (tokens, i * per, SOME per)))
         in
             Image.writeOut outFile img leaves toks (#r q);
-            print ("leaves " ^ Int.toString leafcount ^ "  total " ^ ms (t0, t1) ^ " ms\n")
+            print ("leaves " ^ Int.toString leafcount
+                   ^ "  tree " ^ ms (t0, t1) ^ " ms  tokens " ^ ms (t1, t2) ^ " ms\n")
         end
 end
 

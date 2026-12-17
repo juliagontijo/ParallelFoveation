@@ -170,7 +170,7 @@ cmp out_v1.bin out_v2.bin && echo identical            # the correctness check
 cmp out_v1.bin out_base.bin && echo identical
 ```
 
-**Look at the results:**
+**Look at the resxults:**
 ```bash
 python scripts/render_quadtree.py $G out_v1.bin out_v1.png 785 662   # left: squares; right: what the model sees
 python scripts/render_regions.py  $G regions.bin regions.png          # V3: region borders + average colors
@@ -199,7 +199,7 @@ Runs V1, V2, V3 once per frame at 16 cores, checks `cmp v1.bin v2.bin`, and rend
 scripts/bench.sh s8-64_t1_a6 2>&1 | tee results/s8-64_t1_a6.log
 python scripts/summarize.py results/s8-64_t1_a6/times.csv
 ```
-3 frames × V1/V2/V3 × 1, 2, 4, 8, 16 cores × 3 repeats → `times.csv`; `summarize.py` prints medians, speedup over 1 core, and V2-vs-V1, and saves `summary.csv` + `speedup.png`. (Edit `PROCS` and `REPS` at the top of `scripts/bench.sh`; it finds the repo by itself.)
+3 frames × V1/V2/V3 × 1, 2, 4, 8, 16 cores × 3 repeats → `times.csv`; `summarize.py` prints medians, speedup over 1 core, and V2-vs-V1, and saves `summary.csv` + `speedup.png`. (`scripts/bench.sh` finds the repo by itself. Settings go in front of the command: `VERSIONS="baseline v1 v2"` (any of `baseline v1 v2 v3 v4`; the baseline is timed at the first core count only), `PROCS="1 2 4 8 16"`, `REPS=3`, `OPTS="tau0=0.25"` (settings passed to every program), and `FRAMES="label:path …"`, where path is a frame folder or a `.ppm` file with `gaze.csv` next to it. With the baseline in `VERSIONS`, `summarize.py` also prints each version's speedup over the sequential baseline.)
 **Tells you:** how well each version uses more cores, and which is faster.
 **Our result:** on 16 cores V1 reaches about 15× speedup and V2 about 11×. V1 is faster on every frame (city: 2.6 s vs 4.8 s).
 

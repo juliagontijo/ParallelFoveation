@@ -1,41 +1,59 @@
 #!/bin/bash
-# bench.sh -- time v1, v2, v3 on every frame at several core counts.
+# bench.sh -- time v1, v2, v3 (or the VERSIONS you name) on every frame at several core counts.
 #
 # usage:   scripts/bench.sh TAG        TAG names the current settings, e.g. s8-64_t1_a6
 # writes:  results/TAG/times.csv     one line per run
+#
+# Optional settings, given in front of the command (the defaults are below):
+#   VERSIONS="baseline v1 v2"   which binaries to time (any of: baseline v1 v2 v3 v4)
+#   PROCS="1 2 4 8"             core counts      REPS=5   runs per setting
+#   OPTS="tau0=0.25"            settings passed to every program (any key=value from the README)
+#   FRAMES="label:path ..."     frames to use. path = a folder (uses its frame_000000.ppm) or a .ppm/.pgm
+#                               file; either way gaze.csv must sit next to the frame
+# e.g.  VERSIONS="baseline v1 v2" scripts/bench.sh base_v1_v2
 #
 # Timing runs write to /dev/null (no disk time in the numbers) and use the default "tiny" patches.
 # Run it from anywhere after `make versions` (it uses the binaries in the repo root).
 
 TAG=${1:?usage: scripts/bench.sh TAG   (a name for the current settings)}
-PROCS="1 2 4 8 16"       # core counts to try (check `nproc` before going higher)
-REPS=3                   # runs per setting; summarize.py takes the median
+VERSIONS=${VERSIONS:-"v1 v2 v3"}
+PROCS=${PROCS:-"1 2 4 8 16"}   # core counts to try (check `nproc` before going higher)
+REPS=${REPS:-3}                # runs per setting; summarize.py takes the median
+OPTS=${OPTS:-}                 # key=value settings for every program, e.g. "tau0=0.25"
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd)    # the repo: this script lives in ROOT/scripts
 OUT=$ROOT/results/$TAG
 mkdir -p "$OUT"
 
-# name : folder holding frame_000000.ppm and gaze.csv
-FRAMES="loc5:$ROOT/data/frames/loc5_script4_seq6_rec1
+# label : folder holding frame_000000.ppm (or a frame file), with gaze.csv next to it
+FRAMES=${FRAMES:-"loc5:$ROOT/data/frames/loc5_script4_seq6_rec1
 webb:$ROOT/data/frames/webb_cosmic_cliffs
-big:/tmp/$USER/frames/big"
+big:/tmp/$USER/frames/big"}
 
-# gx gy of frame_000000.ppm, read from that folder's gaze.csv
-gaze_of() { tr -d '\r' < "$1/gaze.csv" | awk -F, '$2 == "frame_000000.ppm" { print $4, $5 }'; }   # tr: drop Windows line ends
+# gx gy of frame file $2, read from folder $1's gaze.csv
+gaze_of() { tr -d '\r' < "$1/gaze.csv" | awk -F, -v f="$2" '$2 == f { print $4, $5 }'; }   # tr: drop Windows line ends
 
 CSV=$OUT/times.csv
 echo "version,image,procs,rep,leaves,step1_ms,step2_ms" > "$CSV"
-# step1 / step2 = tree / tokens for v1 and v2,  split / merge for v3
+# step1 / step2 = tree / tokens for baseline, v1, v2, v4;  split / merge for v3
 
 for f in $FRAMES; do
-  name=${f%%:*}; dir=${f#*:}; ppm=$dir/frame_000000.ppm
+  name=${f%%:*}; path=${f#*:}
+  case $path in
+    *.ppm|*.pgm) ppm=$path; dir=$(dirname "$path") ;;
+    *)           ppm=$path/frame_000000.ppm; dir=$path ;;
+  esac
   if [ ! -f "$ppm" ]; then echo "skipping $name: $ppm not found"; continue; fi
-  read gx gy < <(gaze_of "$dir")
-  echo "== $name  (gaze $gx $gy)"
-  for v in v1 v2 v3; do
-    for p in $PROCS; do
+  read gx gy < <(gaze_of "$dir" "$(basename "$ppm")")
+  if [ -z "$gx" ]; then echo "skipping $name: $(basename "$ppm") not in $dir/gaze.csv"; continue; fi
+  echo "== $name  (gaze $gx $gy${OPTS:+, $OPTS})"
+  for v in $VERSIONS; do
+    if [ ! -x "$ROOT/$v" ]; then echo "  skipping $v: $ROOT/$v not built (make versions)"; continue; fi
+    ps=$PROCS
+    [ "$v" = baseline ] && ps=${PROCS%% *}    # sequential: one core count is enough
+    for p in $ps; do
       for rep in $(seq $REPS); do
-        line=$("$ROOT"/$v @mpl procs $p -- "$ppm" /dev/null $gx $gy)
+        line=$("$ROOT"/$v @mpl procs $p -- "$ppm" /dev/null $gx $gy $OPTS)
         leaves=$(echo "$line" | awk '{ for (i = 1; i < NF; i++) if ($i == "leaves") print $(i + 1) }')
         ms=$(echo "$line" | grep -o '[0-9]* ms' | awk '{ print $1 }' | paste -sd, -)
         echo "$v,$name,$p,$rep,$leaves,$ms" >> "$CSV"
