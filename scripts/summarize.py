@@ -30,7 +30,9 @@ def main():
 
     med = {k: (median(a for a, _ in v), median(b for _, b in v)) for k, v in runs.items()}
     total = {k: a + b for k, (a, b) in med.items()}
-    images = sorted({k[1] for k in med})
+    # the report's order (small to large); any other image names follow alphabetically
+    order = ["look", "space", "big"]
+    images = sorted({k[1] for k in med}, key=lambda i: (order.index(i) if i in order else len(order), i))
     procs = sorted({k[2] for k in med})
     versions = sorted({k[0] for k in med})
 

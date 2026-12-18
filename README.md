@@ -89,6 +89,17 @@ cmp v1.bin v2.bin && cmp v1.bin base.bin && echo identical
 ./main checker test_imgs/look.ppm v2.bin 785 662
 ```
 
+**`scripts/test_checker.sh`** tests the checker itself, in about 10 seconds after `make`.
+- **Correct outputs:** 42 cases from the baseline, V1 and V2. That covers a color and a gray synthetic image and `look.ppm`, gaze on and off, and 7 settings. All three versions must give byte-identical files, and the checker must PASS each.
+- **Broken outputs:** 15 cases, each of which must FAIL with the right error:
+  - a flat tile that was split;
+  - checking with the wrong `tau0`, gaze, `r` or image;
+  - a changed token byte;
+  - a leaf moved off its grid;
+  - swapped, duplicated or missing leaves;
+  - a cut-off file;
+  - a file in another format.
+
 ---
 
 ## Test images
