@@ -37,22 +37,24 @@ struct
 
   fun channel ({w, c, px, ...} : image) (x, y, k) = Word8.toInt (Word8Vector.sub (px, (y*w + x) * c + k))
 
-  (* one leaf -> one P x P x c patch *)
+  (* one leaf -> one P x P x c patch.
+     Int.quot / Int.rem, not div / mod: the same answers for numbers >= 0, but mpl compiles div and mod
+     to calls to a shared routine, and these run for every output byte (see Image.bright) *)
   fun tokenOf (img : image) p (x, y, s) : Word8Vector.vector =
     let
       val c = #c img
-      fun first (base, i) = base + (i * s) div p                                  (* box start *)
-      fun stop  (base, i) = Int.max (base + ((i + 1) * s) div p, first (base, i) + 1)  (* box end, at least 1 px *)
+      fun first (base, i) = base + Int.quot (i * s, p)                                  (* box start *)
+      fun stop  (base, i) = Int.max (base + Int.quot ((i + 1) * s, p), first (base, i) + 1)  (* box end, at least 1 px *)
       fun value j =
         let
-          val (k, ch) = (j div c, j mod c)          (* which output pixel, which channel *)
-          val (u, v)  = (k mod p, k div p)          (* output column, output row *)
+          val (k, ch) = (Int.quot (j, c), Int.rem (j, c))   (* which output pixel, which channel *)
+          val (u, v)  = (Int.rem (k, p), Int.quot (k, p))   (* output column, output row *)
           val (x0, x1) = (first (x, u), stop (x, u))
           val (y0, y1) = (first (y, v), stop (y, v))
           val sum = ref 0
         in
           loop (y0, y1) (fn yy => loop (x0, x1) (fn xx => sum := !sum + channel img (xx, yy, ch)));
-          Word8.fromInt (!sum div ((x1 - x0) * (y1 - y0)))
+          Word8.fromInt (Int.quot (!sum, (x1 - x0) * (y1 - y0)))
         end
     in
       Word8Vector.tabulate (p * p * c, value)

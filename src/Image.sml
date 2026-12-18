@@ -9,11 +9,14 @@ struct
     fun channel ({w, c, px, ...} : image) (x, y, k) =
     Word8.toInt (Word8Vector.sub (px, (y * w + x) * c + k))
 
-    (* brightness used by the split rule, computed on the fly: no grayscale copy of the image *)
+    (* brightness used by the split rule, computed on the fly: no grayscale copy of the image.
+       Int.quot, not div: the same answer for numbers >= 0, but mpl compiles div (which rounds
+       toward minus infinity) to a call to a shared routine and quot to one machine division;
+       this runs for every pixel, so it matters (see the README, section 7) *)
     fun bright (img : image) (x, y) =
     if #c img = 1 then channel img (x, y, 0)
-    else (299 * channel img (x, y, 0) + 587 * channel img (x, y, 1)
-            + 114 * channel img (x, y, 2)) div 1000
+    else Int.quot (299 * channel img (x, y, 0) + 587 * channel img (x, y, 1)
+                   + 114 * channel img (x, y, 2), 1000)
 
     (* PARSE IMAGE DATA *)
     fun readImage file : image =

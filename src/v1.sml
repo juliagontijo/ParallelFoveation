@@ -31,7 +31,7 @@ fun histRows (p: parameters) img (x, s) (y0, y1) : int array =
   if (y1 - y0) * s <= grain then
     let val bins = #bins p
         val cnt = Array.array (bins, 0)
-        fun count (xx, yy) = let val k = Image.bright img (xx, yy) * bins div 256
+        fun count (xx, yy) = let val k = Int.quot (Image.bright img (xx, yy) * bins, 256)   (* quot: see Image.bright *)
                              in Array.update (cnt, k, Array.sub (cnt, k) + 1) end
     in
       loop (y0, y1) (fn yy => loop (x, x + s) (fn xx => count (xx, yy)));

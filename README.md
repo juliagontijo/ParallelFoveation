@@ -70,13 +70,28 @@ pip install projectaria-tools                # only to extract Aria frames (aea_
 - `projectaria-tools` needs a CPU with AVX2. `crunchy1` doesn't have it ("Illegal instruction"), so run `aea_preprocess.py` on another machine and copy the frames over.
 - The VLM test needs a **Hugging Face token** with Inference Providers enabled (huggingface.co/settings/inference-providers).
 
-**Disk:** frames are large (glasses: 6 MB each, Webb: 365 MB, city: 1.2 GB). On `crunchy1`, keep the big ones in `/tmp/$USER/` (home quota is about 500 MB). Frames and `.bin` outputs are not in git (`.gitignore`).
+**Disk:** frames are large (glasses: 6 MB each, Webb: 365 MB, city: 1.2 GB). On `crunchy1`, keep the big ones in `/tmp/$USER/` (home quota is about 500 MB; see section 2). Frames and `.bin` outputs are not in git (`.gitignore`).
 
 ---
 
 ## 2. Get the data
 
 All programs read binary **PPM (P6, color)** or **PGM (P5, gray)**, with width and height multiples of `s_max` (64). Each frame folder has a `gaze.csv`: `frame_index,file,timestamp_ns,gx,gy` (`-1,-1` = no gaze).
+
+**The three test images** go in `test_imgs/`; `bench.sh` and `render.sh` use them by default. Only `test_imgs/gaze.csv` is in git (the images are too big):
+
+| file | image | size | gaze | from |
+|---|---|---|---|---|
+| `look.ppm` | Aria glasses frame 30 | 1408 × 1408, 6 MB | `785 662` (real eye tracking) | a) below |
+| `space.ppm` | James Webb "Cosmic Cliffs" | 14528 × 8384, 365 MB | `7264 4192` (center, placed by hand) | b) below |
+| `big.ppm` | synthetic city at dusk | 24576 × 16384, 1.2 GB | `7372 8192` (placed by hand) | c) below |
+
+On `crunchy1`, keep them in `/tmp/$USER/test_imgs/` (home quota) with `gaze.csv` next to them, and give the scripts `IMGS=/tmp/$USER/test_imgs`:
+```bash
+mkdir -p /tmp/$USER/test_imgs && cp test_imgs/gaze.csv /tmp/$USER/test_imgs/      # then put the three .ppm files there
+IMGS=/tmp/$USER/test_imgs scripts/bench.sh final_t1
+```
+To check you have the right images: at the default settings, `./baseline` prints `leaves 1678` (look), `64510` (space) and `104784` (big).
 
 **a) Real smart-glasses frames: Aria Everyday Activities** (1408 × 1408, real eye gaze)
 ```bash
@@ -85,23 +100,28 @@ aria_dataset_downloader -c aea_urls.json -o aea -l loc5_script4_seq6_rec1 -d 0 4
 # 2. extract every 30th frame (20 frames), undistorted, with gaze in pixel coordinates
 python scripts/aea_preprocess.py aea/loc5_script4_seq6_rec1 data/frames/loc5_script4_seq6_rec1 --every 30 --max-frames 20
 ```
-`data/frames/loc5_script4_seq6_rec1/gaze.csv` (in the repo) lists the gaze of every frame. Frame 0 has none; frame 30 looks at the phone (`785 662`). Frames are stored sideways, the way Aria records them.
+`data/frames/loc5_script4_seq6_rec1/gaze.csv` (in the repo) lists the gaze of every frame. Frame 0 has none; frame 30 looks at the phone (`785 662`). Frames are stored sideways, the way Aria records them. The test image is frame 30:
+```bash
+cp data/frames/loc5_script4_seq6_rec1/frame_000030.ppm test_imgs/look.ppm
+```
 
-**b) James Webb "Cosmic Cliffs"** (14528 × 8384, 122 M pixels): download the original TIFF listed in `data/frames/webb_cosmic_cliffs/source.json`, then crop it to multiples of 64:
+**b) James Webb "Cosmic Cliffs"** (14528 × 8384, 122 M pixels): download the original TIFF listed in `data/frames/webb_cosmic_cliffs/source.json` (144 MB; its SHA-256 is there too), then crop it to multiples of 64:
 ```bash
 python - <<'EOF'
 from PIL import Image; Image.MAX_IMAGE_PIXELS = None
 im = Image.open("weic2205a.tif").convert("RGB"); W, H = im.size
 w, h = W // 64 * 64, H // 64 * 64; x0, y0 = (W - w) // 2, (H - h) // 2
-im.crop((x0, y0, x0 + w, y0 + h)).save("data/frames/webb_cosmic_cliffs/frame_000000.ppm")
+im.crop((x0, y0, x0 + w, y0 + h)).save("test_imgs/space.ppm")
 EOF
 ```
-Its `gaze.csv` puts the gaze at the center (`7264 4192`).
+The gaze is the center (`7264 4192`).
 
 **c) Synthetic city** (24576 × 16384, 403 M pixels, about 6–10 min to generate):
 ```bash
 python scripts/gen_big_frame.py /tmp/$USER/frames/big        # writes frame_000000.ppm, gaze.csv (7372 8192), preview.png
+mv /tmp/$USER/frames/big/frame_000000.ppm test_imgs/big.ppm
 ```
+Don't generate it straight into `test_imgs/`: the script writes its own `gaze.csv` there, replacing the one with all three gaze points.
 
 ---
 
@@ -148,7 +168,7 @@ General form (`procs N` = number of cores), with the standalone binary or throug
 Gaze `-1 -1` (or none) = gaze off. Only V4 takes more than one gaze pair. Settings are listed in section 3; `r=` sets the patch size of each token (`r=qwen2vl`, `r=14`, …).
 
 ```bash
-G=data/frames/loc5_script4_seq6_rec1/frame_000030.ppm
+G=test_imgs/look.ppm
 
 # V1 — top-down
 ./v1 @mpl procs 16 -- $G out_v1.bin 785 662           # prints: leaves 1678  tree … ms  tokens … ms
@@ -199,7 +219,7 @@ The experiments used to need a copy of V1/V2 per setting (`v1_t0.5`, `v1_deep`, 
 
 ### 5.0 Correctness: every version builds the same, correct tree
 ```bash
-G=data/frames/loc5_script4_seq6_rec1/frame_000030.ppm
+G=test_imgs/look.ppm
 for v in baseline v1 v2; do ./$v $G /tmp/$USER/$v.bin 785 662; done
 cmp /tmp/$USER/v1.bin /tmp/$USER/v2.bin && cmp /tmp/$USER/v1.bin /tmp/$USER/baseline.bin && echo identical
 ./main checker $G /tmp/$USER/v2.bin 785 662                              # PASS
@@ -207,7 +227,7 @@ cmp /tmp/$USER/v1.bin /tmp/$USER/v2.bin && cmp /tmp/$USER/v1.bin /tmp/$USER/base
 source ~/aria_env/bin/activate
 scripts/render.sh s8-64_t1_a6            # pictures; TAG = a name for the current settings
 ```
-`cmp` shows the three programs agree byte for byte; the checker shows the answer is right (it recomputes the split rule and every token from the image). `render.sh` runs V1, V2 (and the experimental V3) once per frame at 16 cores, checks `cmp v1.bin v2.bin`, and renders pictures to `results/TAG/` (`.bin` files go to `/tmp/$USER/bins/TAG`).
+`cmp` shows the three programs agree byte for byte; the checker shows the answer is right (it recomputes the split rule and every token from the image). `render.sh` runs V1 and V2 once per test image at 16 cores (add `V3=1` for the experimental V3), checks `cmp v1.bin v2.bin`, and renders pictures to `results/TAG/` (`.bin` files go to `/tmp/$USER/bins/TAG`).
 **Tells you:** whether the versions agree and are correct. If `cmp` fails, their settings differ.
 **Our result:** identical on all three frames. The checker passes for the baseline, V1 and V2 on the glasses frame and a synthetic frame, color and gray, with gaze on and off, and with `tau0=0.25`, `s_min=4 s_max=128`, `bins=32`, `r=llava`, `r=qwen2vl` and `r=16`; it fails, as it should, on outputs we broke on purpose.
 
@@ -216,29 +236,29 @@ scripts/render.sh s8-64_t1_a6            # pictures; TAG = a name for the curren
 scripts/bench.sh s8-64_t1_a6 2>&1 | tee results/s8-64_t1_a6.log
 python scripts/summarize.py results/s8-64_t1_a6/times.csv
 ```
-3 frames × baseline/V1/V2 × 1, 2, 4, 8, 16 cores × 3 repeats → `times.csv` (the baseline at 1 core only); `summarize.py` prints medians, speedup over 1 core, V2-vs-V1, and speedup over the baseline, and saves `summary.csv` + `speedup.png`. (`scripts/bench.sh` finds the repo by itself. Settings go in front of the command: `VERSIONS="baseline v1 v2"` (the default; any of `baseline v1 v2 v3 v4`; the baseline is timed at the first core count only), `PROCS="1 2 4 8 16"`, `REPS=3`, `OPTS="tau0=0.25"` (settings passed to every program), and `FRAMES="label:path …"`, where path is a frame folder or a `.ppm` file with `gaze.csv` next to it.)
+3 frames × baseline/V1/V2 × 1, 2, 4, 8, 16 cores × 3 repeats → `times.csv` (the baseline at 1 core only); `summarize.py` prints medians, speedup over 1 core, V2-vs-V1, and speedup over the baseline, and saves `summary.csv` + `speedup.png`. (`scripts/bench.sh` finds the repo by itself. Settings go in front of the command: `VERSIONS="baseline v1 v2"` (the default; any of `baseline v1 v2 v3 v4`; the baseline is timed at the first core count only), `PROCS="1 2 4 8 16"`, `REPS=3`, `OPTS="tau0=0.25"` (settings passed to every program), and `IMGS=folder` (where the three test images are; default `test_imgs/`), or `FRAMES="label:path …"` for other images, where path is a `.ppm` file or a frame folder with `gaze.csv` next to it.)
 **Tells you:** how well each version uses more cores, and which is faster.
 **Our result:** on 16 cores V1 reaches about 15× speedup and V2 about 11×. V1 is faster on every frame (city: 2.6 s vs 4.8 s).
 
-**The baseline was rewritten after that run, so the speedups over it must be measured again.** One core, on a laptop (Apple M5), median of 3, tree + tokens in ms:
+**After that run, the baseline was rewritten and V1, V2 and the tokenizer were sped up (`Int.quot`, section 7), so all of these numbers must be measured again.** One core, on a laptop (Apple M5), the three test images, median of 3, tree + tokens in ms:
 
-| frame | settings | old baseline | **new baseline** | V1 | V2 |
-|---|---|---|---|---|---|
-| glasses (1408²) | default | 34 | **14** | 24 | 34 |
-| city (8192 × 4096) | default | 588 | **260** | 400 | 539 |
-| city (24576 × 16384) | default | 7359 | **3084** | 4725 | 6727 |
-| glasses | `tau0=0.25` | 36 | **15** | 42 | 39 |
-| city (8192 × 4096) | `tau0=0.25` | 609 | **267** | 679 | 629 |
-| city (24576 × 16384) | `tau0=0.25` | 7694 | **3123** | 7154 | 7101 |
+| image | settings | **baseline** | V1 | V2 |
+|---|---|---|---|---|
+| look (1408²) | default | **14** | **14** | 19 |
+| space (14528 × 8384) | default | **953** | 972 | 1264 |
+| big (24576 × 16384) | default | **3159** | 3423 | 4731 |
+| look | `tau0=0.25` | **15** | 22 | 21 |
+| space | `tau0=0.25` | **979** | 1441 | 1405 |
+| big | `tau0=0.25` | **3361** | 4199 | 4990 |
 
-The new baseline is the fastest on one core everywhere. Most of the gain is `Int.quot` in place of `div` in the per-pixel loop (section 7), which V1 and V2 don't use yet; with that one change in V1 and V2 too, the baseline still wins on busy images and ties V1 within a few percent on calm ones (city, default: 3084 vs 3142 ms).
+The baseline is the fastest on one core, or tied with V1 on calm images; on busy ones it takes 20–30% less time than the faster of V1 and V2, because it reads every pixel once and keeps each tile's histograms in a few KB. The old baseline was about 2.3× slower than this one (big, default: 7359 ms). In the tree step alone V1 is a little faster than the baseline on calm images (big, default: 1029 vs 1145 ms); the baseline makes it up in the token step, where it averages each box directly instead of going through the general tokenizer.
 
 ### 5.2 Is it the grain? (V2, grain 16 vs 1024)
 ```bash
 sed 's/^val grain = 16 /val grain = 1024 /' src/v2.sml > src/v2g.sml       # grain is still a constant, so this one needs a copy
 sed 's/^v2.sml/v2g.sml/' src/v2.mlb > src/v2g.mlb
 mpl -default-type int64 -default-type word64 -output v2g src/v2g.mlb
-F=/tmp/$USER/frames/big/frame_000000.ppm
+F=test_imgs/big.ppm
 for v in v2 v2g v2 v2g; do echo -n "$v: "; ./$v @mpl procs 16 -- $F /dev/null 7372 8192; done
 ```
 **Tells you:** whether V2 is slow because its parallel tasks are too small.
@@ -246,7 +266,7 @@ for v in v2 v2g v2 v2g; do echo -n "$v: "; ./$v @mpl procs 16 -- $F /dev/null 73
 
 ### 5.3 Why V1 wins: how busy is the image? (`tau0` 1.0 / 0.5 / 0.25)
 ```bash
-F=/tmp/$USER/frames/big/frame_000000.ppm
+F=test_imgs/big.ppm
 for t in 0.5 0.25; do for p in 1 16; do for v in v1 v2 v1 v2; do
   echo -n "tau0 $t procs $p $v: "; ./$v @mpl procs $p -- $F /dev/null 7372 8192 tau0=$t
 done; done; done 2>&1 | tee tau_test.log
@@ -256,7 +276,7 @@ done; done; done 2>&1 | tee tau_test.log
 
 ### 5.4 How deep can we go? (`s_min`/`s_max` 8–64 vs 4–128)
 ```bash
-G=data/frames/loc5_script4_seq6_rec1/frame_000030.ppm; C=/tmp/$USER/frames/big/frame_000000.ppm
+G=test_imgs/look.ppm; C=test_imgs/big.ppm
 DEEP="s_min=4 s_max=128"
 ./v1 @mpl procs 16 -- $G /tmp/$USER/v1.bin 785 662                      # pictures
 ./v1 @mpl procs 16 -- $G /tmp/$USER/v1_deep.bin 785 662 $DEEP
@@ -270,7 +290,7 @@ for d in "" "$DEEP" "" "$DEEP" "" "$DEEP"; do                            # time
 
 ### 5.5 What does the gaze buy? (gaze off vs on)
 ```bash
-G=data/frames/loc5_script4_seq6_rec1/frame_000030.ppm
+G=test_imgs/look.ppm
 ./v2 @mpl procs 16 -- $G /tmp/$USER/nogaze.bin -1 -1
 ./v2 @mpl procs 16 -- $G /tmp/$USER/gaze.bin 785 662
 python scripts/render_quadtree.py $G /tmp/$USER/nogaze.bin results/slides/loc5_nogaze.png
@@ -313,7 +333,7 @@ These two still build, run and give the results below, but they are side experim
 ./v4 @mpl procs 16 -- $G /dev/null 785 662                                # check: must print leaves 1678 (= V1)
 ./v4 @mpl procs 16 -- $G /tmp/$USER/two_gaze.bin 785 662 408 612          # phone + TV
 python scripts/render_quadtree.py $G /tmp/$USER/two_gaze.bin results/slides/two_gaze.png
-C=/tmp/$USER/frames/big/frame_000000.ppm                                  # time: 1 vs 2 gazes
+C=test_imgs/big.ppm                                  # time: 1 vs 2 gazes
 for g in "7372 8192" "7372 8192 17000 6000" "7372 8192" "7372 8192 17000 6000"; do
   echo -n "[$g] "; ./v4 @mpl procs 16 -- $C /dev/null $g; done
 ```
@@ -348,7 +368,7 @@ Leaves are in tile order (row by row), Z-order inside each tile.
 ## 7. Gotchas
 
 - **Time the standalone `./v1` … `./v4`, not `./main`.** The same code is 2–4× slower in the tree step when every version is compiled into one binary (the compiler optimizes shared code less). Outputs are identical either way, so `./main` is fine for checking.
-- **`div` is slow in a hot loop; use `Int.quot` for numbers that can't be negative.** `div` rounds toward minus infinity, so mpl compiles it to a call to a shared routine; `Int.quot` (rounds toward zero, the same answer for numbers ≥ 0) is one machine division. The baseline computes brightness and the histogram bin with `Int.quot`, and that alone made its tree step about 4× faster on one core (359 → 86 ms on an 8192 × 4096 city frame). V1, V2 and `Image.bright` still use `div`.
+- **`div` is slow in a hot loop; use `Int.quot` for numbers that can't be negative.** `div` rounds toward minus infinity, so mpl compiles it to a call to a shared routine; `Int.quot` (rounds toward zero, the same answer for numbers ≥ 0) is one machine division. `Image.bright`, V1, V2, the baseline and the tokenizer all use `Int.quot` in their per-pixel and per-byte arithmetic; on one core that made the baseline's tree step about 4× faster (359 → 86 ms on an 8192 × 4096 city frame) and V1's about 2.4× (big: 2479 → 1029 ms). Outputs are byte-identical either way. V3 and V4 still compute their histogram bin with `div`.
 - **Build with `make`.** If you call `mpl` yourself, compile the `.mlb`, not the `.sml` — otherwise `Undefined structure: ForkJoin`, `Tokenizer` or `Image`.
 - **Settings go after the gaze**, as `key=value`. The old positional VLM name (`… 785 662 llava`) is now an error: write `r=llava`.
 - **`grain` means pixels in V1/V4 and nodes in V2/V3** (see section 3).
