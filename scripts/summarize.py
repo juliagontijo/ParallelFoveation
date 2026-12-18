@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
-"""Summarize bench.sh timings: median per setting, speedup over 1 core, and v1 vs v2.
+"""Summarize bench.sh timings: median per setting, speedup over the sequential baseline, and v1 vs v2.
 
 usage:
   python scripts/summarize.py results/TAG/times.csv
 
 prints three tables and writes results/TAG/summary.csv (+ speedup.png if matplotlib is installed).
   total ms  = step1 + step2   (tree + tokens for v1/v2, split + merge for v3)
-  speedup   = median total at 1 core / median total at p cores, same version and frame
+  speedup   = baseline's median total (1 core) / median total at p cores, same frame.
+              Without baseline runs for a frame, it falls back to the version's own 1-core time and says so.
+  self      = the version's own 1-core total / its total at p cores (summary.csv only)
   v1 / v2   = how many times faster v2 is than v1, same frame and cores
 """
 import csv
@@ -32,7 +34,16 @@ def main():
     procs = sorted({k[2] for k in med})
     versions = sorted({k[0] for k in med})
 
-    print("\nmedian ms (step1 + step2), and speedup over 1 core")
+    # speedup is measured against the baseline's 1-core time, not each version's own
+    ref = {img: total.get(("baseline", img, procs[0])) for img in images}
+    for img in images:
+        if not ref[img]:
+            print(f"note: no baseline runs for {img}; its speedups are over each version's own {procs[0]}-core time")
+
+    def reference(v, img):
+        return ref[img] or total.get((v, img, procs[0]))
+
+    print("\nmedian ms (step1 + step2), and speedup over the baseline on 1 core")
     for img in images:
         print(f"\n  {img}")
         print("    procs " + "".join(f"{v:>24}" for v in versions))
@@ -43,7 +54,7 @@ def main():
                 if k not in med:
                     cells.append(f"{'-':>24}")
                     continue
-                base = total.get((v, img, procs[0]))
+                base = reference(v, img)
                 sp = base / total[k] if base and total[k] else float("nan")
                 cells.append(f"{med[k][0]:>8.0f}+{med[k][1]:<6.0f} {sp:5.1f}x  ")
             print(f"    {p:>5} " + "".join(cells))
@@ -62,11 +73,13 @@ def main():
     out = os.path.join(os.path.dirname(path), "summary.csv")
     with open(out, "w", newline="") as f:
         w = csv.writer(f)
-        w.writerow(["version", "image", "procs", "leaves", "step1_ms", "step2_ms", "total_ms", "speedup"])
+        w.writerow(["version", "image", "procs", "leaves", "step1_ms", "step2_ms", "total_ms",
+                    "speedup", "self_speedup"])
         for (v, img, p), (a, b) in sorted(med.items()):
-            base = total.get((v, img, procs[0]))
+            base, own = reference(v, img), total.get((v, img, procs[0]))
             w.writerow([v, img, p, leaves[(v, img, p)], a, b, a + b,
-                        round(base / (a + b), 2) if base and a + b else ""])
+                        round(base / (a + b), 2) if base and a + b else "",
+                        round(own / (a + b), 2) if own and a + b else ""])
     print(f"\nwrote {out}")
 
     try:
@@ -81,12 +94,12 @@ def main():
             if v == "baseline":   # one core only: a lone dot at (1, 1), not a line
                 continue
             ps = [p for p in procs if (v, img, p) in total]
-            base = total[(v, img, ps[0])]
+            base = reference(v, img)
             ax.plot(ps, [base / total[(v, img, p)] for p in ps], marker="o", label=v)
         ax.plot(procs, procs, "k--", lw=0.8, label="ideal")
         ax.set_title(img)
         ax.set_xlabel("cores")
-        ax.set_ylabel("speedup")
+        ax.set_ylabel("speedup over baseline" if ref[img] else "speedup over own 1 core")
         ax.legend()
     png = os.path.join(os.path.dirname(path), "speedup.png")
     fig.tight_layout()
