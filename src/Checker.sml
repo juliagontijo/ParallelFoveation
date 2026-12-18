@@ -369,6 +369,9 @@ struct
             val p : parameters = {s_min = #s_min q, s_max = #s_max q, bins = #bins q,
                                   tau0 = #tau0 q, alpha = #alpha q, r = #r q}
             val img = Image.readImage inFile
+            val _ = if #w img mod #s_max p <> 0 orelse #h img mod #s_max p <> 0
+                    then raise Fail ("width and height must be multiples of s_max=" ^ Int.toString (#s_max p))
+                    else ()
             val ins = BinIO.openIn outFile
             val bytes = BinIO.inputAll ins before BinIO.closeIn ins
             val () = print ("checking " ^ outFile ^ " against " ^ inFile ^ "\n")

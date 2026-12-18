@@ -1,5 +1,5 @@
 #!/bin/bash
-# bench.sh -- time v1, v2, v3 (or the VERSIONS you name) on every frame at several core counts.
+# bench.sh -- time the baseline, v1 and v2 (or the VERSIONS you name) on every frame at several core counts.
 #
 # usage:   scripts/bench.sh TAG        TAG names the current settings, e.g. s8-64_t1_a6
 # writes:  results/TAG/times.csv     one line per run
@@ -16,7 +16,7 @@
 # Run it from anywhere after `make versions` (it uses the binaries in the repo root).
 
 TAG=${1:?usage: scripts/bench.sh TAG   (a name for the current settings)}
-VERSIONS=${VERSIONS:-"v1 v2 v3"}
+VERSIONS=${VERSIONS:-"baseline v1 v2"}
 PROCS=${PROCS:-"1 2 4 8 16"}   # core counts to try (check `nproc` before going higher)
 REPS=${REPS:-3}                # runs per setting; summarize.py takes the median
 OPTS=${OPTS:-}                 # key=value settings for every program, e.g. "tau0=0.25"

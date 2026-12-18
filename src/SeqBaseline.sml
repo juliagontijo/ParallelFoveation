@@ -1,10 +1,24 @@
-(* algorithm [ran through driver]
+(* SeqBaseline.sml: fastest sequential version; the reference for speedup plots
+UPDATED ALGORITHM: tile by tile 
+ * count_tile  : SINGLE PASS over tile's pixels; one historgram per s_min block
+ * merge_up    : parent histogram = sum of 4 children => up to whole tile
+ * visit       : top-down DFS with the split rule, reading only those histograms (Z-order output)
+ * avg_leaves  : average each leaf's pixels down to r x r 
+
+why tile by tile? all the histograms of a tile fit in a few KB that are reused for the
+ next tile => no image-sized histogram arrays to fill and walk 
+(note that V2 needs those to share work)
+
+main savings as opposed to the original algorithm come from combining the passes and using 
+Int.quot rather than div [expensive] (ok since we are only using positive numbers)
+
+ORIGINAL ALGORITHM
  * calc_small_sq_hist   : histogram for every s_min x s_min block
  * calc_parent_hist     : parent histogram = sum of children
  * pick_leaves          : top-down DFS w/  split rule (Z-order output)
  * avg_leaves           : average each leaf's pixels down to r x r 
  
- to run:  ./main baseline frame.ppm out.bin [gx gy] [s_min=8 s_max=64 bins=16 tau0=2.0 alpha=3.0 r=2]*)
+ to run:  ./(main )baseline frame.ppm out.bin [gx gy] [s_min=8 s_max=64 bins=16 tau0=2.0 alpha=3.0 r=2]*)
 
 structure SeqBaseline = 
 struct
@@ -20,7 +34,6 @@ struct
     fun log2 (x : real) = Math.ln x / Math.ln 2.0
     fun intLog2 k = if k <= 1 then 0 else 1 + intLog2 (k div 2)
     fun pow2 l = Word.toInt (Word.<< (0w1, Word.fromInt l))
-    fun isPow2 k = k > 0 andalso Word.andb (Word.fromInt k, Word.fromInt (k - 1)) = 0w0
     (* sequential loop: f lo, f (lo+1), ..., f (hi-1) *)
     fun loop (lo, hi) f = if lo >= hi then () else (f lo; loop (lo + 1, hi) f)
     
@@ -29,6 +42,8 @@ struct
     fun precalc_c_log maxCount = Array.tabulate (maxCount+1, fn c => 
         if c = 0 then 0.0 else real c * log2 (real c))
     
+    (* entropy of the histogram in slots block*bins .. block*bins + bins-1 of h; 
+    bins summed in order like V1 => result is bit-for-bit the same *)
     fun entropy (c_log: real array, bins: int, h: int array, block: int, size: int) =
         let
             val myT = real (size*size)
@@ -56,112 +71,115 @@ struct
           NONE => #tau0 p
         | SOME g => #tau0 p * (1.0 + #alpha p * gazeDist g sq / real (Int.max (#w p, #h p)))
     
-    (* FIRST PASS *)
-    (*compute histograms at the smallest level: block size s_min x s_min*)
-    (* index: (b_y * blocksWide + b_x) * b + bin *)
-    fun calc_small_sq_hist (p: parameters) (img: Image.image) : int array  =
-        let
-            val {w, h, s_min, b, ...} = p
-            val blocksWide = w div s_min
-            val blocksHigh = h div s_min
-            (* total bins: num squares * bins per square*)
-            val hists = Array.array (blocksWide*blocksHigh*b, 0)
-        in
-            loop (0, h) (fn y =>
-                loop (0, w) (fn x =>
-                    (*look at every pixel's brightness (gray, or weighted RGB) and bin it*)
-                    let
-                        val myBin = Image.bright img (x, y) * b div 256
-                        val b_y = y div s_min
-                        val b_x = x div s_min
-                        val index = (b_y * blocksWide + b_x) * b + myBin
-                    in
-                        Array.update(hists, index, Array.sub(hists, index)+1)
-                        (*increment bin count*)
-                    end));
-            hists
-        end
+    (* TREE: TILE BY TILE (combine passe) *)
+    (* returns (leaf count, xs, ys, sizes); arrays can be longer than the count *)
 
     (* SECOND PASS / MERGE *)
-    fun calc_parent_hist (p: parameters) (h_0: int array) : int array array =
-        let
-            val {w, h, s_min, b, s_max,  ...} = p
-            (* using a pyramid structure for the histogram levels where each level represents squares
-            of a given size, from s_min for h_0 to s_max (the tiles) for the top level*)
-            val num_levels = intLog2 (s_max div s_min) + 1
-            (* each level is an array of ints*)
-            val pyr = Array.array (num_levels, h_0)
-
-            fun build l = 
-                (*four squares merge to one, halving blocks-per-side dimensions at each level*)
-                let 
-                    val blocksWide = (w div s_min) div (pow2 l)
-                    val blocksHigh = (h div s_min) div (pow2 l)
-                    val childWide = blocksWide*2
-                    val children_hist = Array.sub(pyr, l - 1)
-                    val h_l = Array.array (blocksWide*blocksHigh*b, 0)
-                in
-                    loop (0, blocksHigh) (fn b_y =>
-                        loop (0, blocksWide) (fn b_x => 
-                            loop (0, b) (fn bin => 
-                                (* for every block at level l, calc bin values from children*)
-                                let
-                                    fun ch d_y d_x =
-                                        Array.sub (children_hist, ((2 * b_y + d_y) * childWide + (2 * b_x + d_x)) * b + bin)
-                                in
-                                    Array.update (h_l, (b_y * blocksWide + b_x) * b + bin,
-                                            ch 0 0 + ch 0 1 + ch 1 0 + ch 1 1)
-                                end)));
-                    Array.update (pyr, l, h_l)
-                end
-        in 
-            loop (1, num_levels) build;
-            pyr
-        end
 
     (* DEPTH FIRST [z-order search], one quadtree per s_max tile, tiles in row-major order*)
-    fun pick_leaves (p: parameters) (pyr: int array array) (c_log: real array) : int * int array * int array * int array = 
+    fun pick_leaves (p: parameters) (img: Image.image) (c_log: real array)
+            : int * int array * int array * int array =
         let
             val {w, h, s_min, s_max, b, ...} = p
-            val num_levels = intLog2 (s_max div s_min) + 1
-            val max_count = (w div s_min) * (h div s_min) (*case where every s_min square chosen*)
-            val xs = Array.array (max_count, 0)
-            val ys = Array.array (max_count, 0)
-            val sizes = Array.array (max_count, 0)
-            val count = ref 0 
+            val c = #c img
+            val px = #px img
+            val side = s_max div s_min                (* s_min blocks per tile side *)
+            val num_levels = intLog2 side + 1         (* level 0 = s_min blocks ... top = the tile *)
+            fun dim l = side div pow2 l               (* squares per tile side at level l *)
 
-            (* if a square does not split, add it to the record of leaves and inc counter*)
-            fun ret_square (x, y, size) = (Array.update (xs, !count, x); 
-                                            Array.update (ys, !count, y);
-                                            Array.update (sizes, !count, size);
-                                            count := !count + 1)
-        
-            (* recursive dfs *)
-            fun visit (l, b_y, b_x) =
+            (* the histograms of ONE tile, reused for every tile:
+               level l is a dim l x dim l grid of squares, row-major, b bins per square *)
+            val hist = Vector.tabulate (num_levels, fn l => Array.array (dim l * dim l * b, 0))
+            val h_0 = Vector.sub (hist, 0)
+
+            (* the leaves found so far; the arrays double when full *)
+            val xs = ref (Array.array (1024, 0))
+            val ys = ref (Array.array (1024, 0))
+            val sizes = ref (Array.array (1024, 0))
+            val count = ref 0
+            fun grow a = Array.tabulate (2 * Array.length (!a),
+                            fn i => if i < Array.length (!a) then Array.sub (!a, i) else 0)
+            fun ret_square (x, y, size) =
+                (if !count = Array.length (!xs) then (xs := grow xs; ys := grow ys; sizes := grow sizes)
+                 else ();
+                 Array.update (!xs, !count, x);
+                 Array.update (!ys, !count, y);
+                 Array.update (!sizes, !count, size);
+                 count := !count + 1)
+
+            (* brightness of the pixel whose first byte is px[i]: same formula as Image.bright,
+               but stepping through the bytes instead of recomputing (y*w + x)*c for every pixel. *)
+               
+            fun byte i = Word8.toInt (Word8Vector.sub (px, i))
+            fun bright i = if c = 1 then byte i
+                        (* UDPDATE: Int.quot, not div: equal for numbers >= 0; mpl compiles div to a call 
+                            to a shared routine and quot to one machine division; prev version had two divisions per pixel
+                            => tree step ~4x slower *)
+                           else Int.quot (299 * byte i + 587 * byte (i + 1) + 114 * byte (i + 2), 1000)
+
+            (* level 0 of tile (x0, y0): row by row, s_min pixels into each block in turn *)
+            fun count_tile (x0, y0) =
                 let
-                    val size = s_min * pow2 l 
-                    val x = b_x * size
-                    val y = b_y * size
-                    val blocksWide = (w div s_min) div pow2 l
+                    fun pixels (hb, k, i) =         (* k-th pixel of a block row, bytes from i *)
+                        if k = s_min then i
+                        else
+                            let val j = hb + Int.quot (bright i * b, 256)
+                            in Array.update (h_0, j, Array.sub (h_0, j) + 1);
+                               pixels (hb, k + 1, i + c)
+                            end
+                    fun blocks (row_start, bx, i) =  (* block bx of this row *)
+                        if bx = side then ()
+                        else blocks (row_start, bx + 1, pixels ((row_start + bx) * b, 0, i))
+                in
+                    Array.modify (fn _ => 0) h_0;
+                    loop (0, s_max) (fn r =>
+                        blocks ((r div s_min) * side, 0, ((y0 + r) * w + x0) * c))
+                end
+
+            (* level l from level l-1: each square's bins are the sums of its 4 children's *)
+            fun merge_up l =
+                let
+                    val n = dim l
+                    val child = Vector.sub (hist, l - 1)
+                    val parent = Vector.sub (hist, l)
+                    fun ch (cy, cx, bin) = Array.sub (child, (cy * 2 * n + cx) * b + bin)
+                in
+                    loop (0, n) (fn by =>
+                        loop (0, n) (fn bx =>
+                            loop (0, b) (fn bin =>
+                                Array.update (parent, (by * n + bx) * b + bin,
+                                    ch (2*by, 2*bx, bin) + ch (2*by, 2*bx + 1, bin)
+                                    + ch (2*by + 1, 2*bx, bin) + ch (2*by + 1, 2*bx + 1, bin)))))
+                end
+
+            (* recursive dfs: square (bx, by) of level l in tile (x0, y0); children in Z-order *)
+            fun visit (x0, y0) (l, bx, by) =
+                let
+                    val size = s_min * pow2 l
+                    val x = x0 + bx * size
+                    val y = y0 + by * size
                     (* split rule; short circuit entropy calculations *)
-                    val split = size > s_min andalso
-                        entropy (c_log, b, Array.sub(pyr, l), b_y * blocksWide + b_x, size)
+                    val split = l > 0 andalso
+                        entropy (c_log, b, Vector.sub (hist, l), by * dim l + bx, size)
                          > threshold p (x, y, size)
-                in 
-                    if split then (visit (l - 1, 2 * b_y, 2 * b_x);        
-                                    visit (l - 1, 2 * b_y,2 * b_x + 1);    
-                                    visit (l - 1, 2 * b_y + 1, 2 * b_x);        
-                                    visit (l - 1, 2 * b_y + 1, 2 * b_x + 1))
+                in
+                    if split then (visit (x0, y0) (l - 1, 2 * bx, 2 * by);
+                                   visit (x0, y0) (l - 1, 2 * bx + 1, 2 * by);
+                                   visit (x0, y0) (l - 1, 2 * bx, 2 * by + 1);
+                                   visit (x0, y0) (l - 1, 2 * bx + 1, 2 * by + 1))
                     else ret_square (x, y, size)
                 end
-        in 
+        in
             loop (0, h div s_max) (fn t_y =>
-                loop (0, w div s_max) (fn t_x => visit (num_levels - 1, t_y, t_x)));
-            (!count, xs, ys, sizes)
+                loop (0, w div s_max) (fn t_x =>
+                    let val (x0, y0) = (t_x * s_max, t_y * s_max)
+                    in
+                        count_tile (x0, y0);
+                        loop (1, num_levels) merge_up;
+                        visit (x0, y0) (num_levels - 1, 0, 0)
+                    end));
+            (!count, !xs, !ys, !sizes)
         end
-    (*compute split rule for each square*)
-            (*if split true, then recurse; else append (x, y, size) to leaves*)
-            (*averaging each leaf directly*)
 
     (* CREATE TOKENS *)
     (* leaf i owns bytes [i*per, (i+1)*per), per = r*r*c: cell by cell (row-major), then channel, like v1 *)
@@ -176,9 +194,13 @@ struct
                 let
                     val x = Array.sub (xs, i)
                     val y = Array.sub (ys, i)
-                    val f = Array.sub (sizes, i) div r
-                in 
-                    loop (0, r) (fn t_y =>
+                    val s = Array.sub (sizes, i)
+                    val f = s div r
+                in
+                    if s mod r <> 0 then
+                        Word8Vector.appi (fn (j, v) => Word8Array.update (tok, i * per + j, v))
+                            (Tokenizer.tokenOf img r (x, y, s))
+                    else loop (0, r) (fn t_y =>
                         loop (0, r) (fn t_x =>
                             loop (0, c) (fn ch =>
                                 let
@@ -188,21 +210,16 @@ struct
                                         loop (0, f) (fn d_x =>
                                             sum := !sum + Image.channel img (x + t_x * f + d_x, y + t_y * f + d_y, ch)));
                                     Word8Array.update (tok, i * per + (t_y * r + t_x) * c + ch,
-                                       Word8.fromInt (!sum div (f * f)))
+                                       Word8.fromInt (Int.quot (!sum, f * f)))
                                 end)))
-                end
-            );
+                end);
             tok
         end
 
     fun driver (p: parameters) (img: Image.image) : res =
         let
-            val c_log = precalc_c_log (#s_max p * #s_max p) 
-            (*initial histograms at level 0 s_min x s_min*)
-
-            val h_0 = calc_small_sq_hist p img
-            val pyramid = calc_parent_hist p h_0
-            val (num, xs, ys, sizes) = pick_leaves p pyramid c_log
+            val c_log = precalc_c_log (#s_max p * #s_max p)
+            val (num, xs, ys, sizes) = pick_leaves p img c_log
             val tokens = avg_leaves p img (num, xs, ys, sizes)
         in 
             {leafcount = num, xVals = xs, yVals = ys, sizeVals = sizes, tokens = tokens}
@@ -215,13 +232,15 @@ struct
         let
             val {inFile, outFile, gaze, params = q, ...} = Image.args "baseline" argv
             val img = Image.readImage inFile
+            val _ = if #w img mod #s_max q <> 0 orelse #h img mod #s_max q <> 0
+                    then raise Fail ("width and height must be multiples of s_max=" ^ Int.toString (#s_max q))
+                    else ()
             val p = {w = #w img, h = #h img, s_min = #s_min q, s_max = #s_max q, b = #bins q,
                      r = #r q, tau0 = #tau0 q, alpha = #alpha q, gaze = gaze}
-            (* the driver's steps, timed in two parts like v1 and v2: tree (histograms + leaves), tokens *)
-            val t0 = Time.now ()
             val c_log = precalc_c_log (#s_max p * #s_max p)
-            val pyramid = calc_parent_hist p (calc_small_sq_hist p img)
-            val (leafcount, xVals, yVals, sizeVals) = pick_leaves p pyramid c_log
+            (* the driver's steps, timed in two parts like v1 and v2: tree, tokens *)
+            val t0 = Time.now ()
+            val (leafcount, xVals, yVals, sizeVals) = pick_leaves p img c_log
             val t1 = Time.now ()
             val tokens = avg_leaves p img (leafcount, xVals, yVals, sizeVals)
             val t2 = Time.now ()
