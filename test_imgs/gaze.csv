@@ -1,0 +1,4 @@
+frame_index,file,timestamp_ns,gx,gy
+30,look.ppm,3110853035837,785,662
+0,big.ppm,0,7372,8192
+0,space.ppm,0,7264,4192

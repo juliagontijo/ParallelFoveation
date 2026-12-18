@@ -58,7 +58,7 @@ val alpha = #alpha p     (* gaze strength; 0.0 turns gaze off -- keep equal to v
 val patch = #r p         (* side of every output patch, in pixels *)
 
 (* ---------------- brightness + bins ---------------- *)
-fun bin v = v * bins div 256
+fun bin v = Int.quot (v * bins, 256)     (* quot, not div: see Image.bright *)
 (* brightness used by the split rule, computed on the fly: no grayscale copy of the image *)
 val bright = Image.bright
 

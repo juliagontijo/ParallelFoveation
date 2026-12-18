@@ -58,6 +58,7 @@ def main():
                 row.append(f"{a / b:>9.2f}x" if a and b else f"{'-':>10}")
             print(f"    {p:>5} " + "".join(row))
 
+
     out = os.path.join(os.path.dirname(path), "summary.csv")
     with open(out, "w", newline="") as f:
         w = csv.writer(f)
@@ -77,6 +78,8 @@ def main():
     fig, axes = plt.subplots(1, len(images), figsize=(5 * len(images), 4), squeeze=False)
     for ax, img in zip(axes[0], images):
         for v in versions:
+            if v == "baseline":   # one core only: a lone dot at (1, 1), not a line
+                continue
             ps = [p for p in procs if (v, img, p) in total]
             base = total[(v, img, ps[0])]
             ax.plot(ps, [base / total[(v, img, p)] for p in ps], marker="o", label=v)
