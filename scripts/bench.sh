@@ -8,8 +8,9 @@
 #   VERSIONS="baseline v1 v2"   which binaries to time (any of: baseline v1 v2 v3 v4)
 #   PROCS="1 2 4 8"             core counts      REPS=5   runs per setting
 #   OPTS="tau0=0.25"            settings passed to every program (any key=value from the README)
-#   FRAMES="label:path ..."     frames to use. path = a folder (uses its frame_000000.ppm) or a .ppm/.pgm
-#                               file; either way gaze.csv must sit next to the frame
+#   IMGS=/tmp/$USER/test_imgs   folder holding look.ppm, space.ppm, big.ppm and gaze.csv (default: test_imgs/)
+#   FRAMES="label:path ..."     frames to use instead. path = a .ppm/.pgm file, or a folder (uses its
+#                               frame_000000.ppm); either way gaze.csv must sit next to the frame
 # e.g.  VERSIONS="baseline v1 v2" scripts/bench.sh base_v1_v2
 #
 # Timing runs write to /dev/null (no disk time in the numbers) and use the default "tiny" patches.
@@ -25,10 +26,9 @@ ROOT=$(cd "$(dirname "$0")/.." && pwd)    # the repo: this script lives in ROOT/
 OUT=$ROOT/results/$TAG
 mkdir -p "$OUT"
 
-# label : folder holding frame_000000.ppm (or a frame file), with gaze.csv next to it
-FRAMES=${FRAMES:-"loc5:$ROOT/data/frames/loc5_script4_seq6_rec1
-webb:$ROOT/data/frames/webb_cosmic_cliffs
-big:/tmp/$USER/frames/big"}
+# the three test images (README section 2); gaze.csv in the same folder gives each one's gaze
+IMGS=${IMGS:-$ROOT/test_imgs}
+FRAMES=${FRAMES:-"look:$IMGS/look.ppm space:$IMGS/space.ppm big:$IMGS/big.ppm"}
 
 # gx gy of frame file $2, read from folder $1's gaze.csv
 gaze_of() { tr -d '\r' < "$1/gaze.csv" | awk -F, -v f="$2" '$2 == f { print $4, $5 }'; }   # tr: drop Windows line ends
