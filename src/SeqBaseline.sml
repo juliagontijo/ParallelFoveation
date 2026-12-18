@@ -3,7 +3,7 @@ UPDATED ALGORITHM: tile by tile
  * count_tile  : SINGLE PASS over tile's pixels; one historgram per s_min block
  * merge_up    : parent histogram = sum of 4 children => up to whole tile
  * visit       : top-down DFS with the split rule, reading only those histograms (Z-order output)
- * avg_leaves  : average each leaf's pixels down to r x r 
+ * avg_leaves  : average each leaf's pixels down to r x r (Tokenizer.tokenOf, as in v1)
 
 why tile by tile? all the histograms of a tile fit in a few KB that are reused for the
  next tile => no image-sized histogram arrays to fill and walk 
@@ -18,7 +18,7 @@ ORIGINAL ALGORITHM
  * pick_leaves          : top-down DFS w/  split rule (Z-order output)
  * avg_leaves           : average each leaf's pixels down to r x r 
  
- to run:  ./(main )baseline frame.ppm out.bin [gx gy] [s_min=8 s_max=64 bins=16 tau0=2.0 alpha=3.0 r=2]*)
+ to run:  ./(main )baseline frame.ppm out.bin [gx gy] [s_min=8 s_max=64 bins=16 tau0=1.0 alpha=6.0 r=2]*)
 
 structure SeqBaseline = 
 struct
@@ -182,37 +182,19 @@ struct
         end
 
     (* CREATE TOKENS *)
-    (* leaf i owns bytes [i*per, (i+1)*per), per = r*r*c: cell by cell (row-major), then channel, like v1 *)
+    (* leaf i owns bytes [i*per, (i+1)*per), per = r*r*c: cell by cell (row-major), then channel, like v1.
+       Each leaf goes through Tokenizer.tokenOf, the same per-leaf code v1 and v2 run (one leaf at a time
+       here). It was faster on crunchy1 than averaging the f x f boxes directly here (12.9 s against 21.4 s
+       on big), so it is the best sequential token step we have. *)
     fun avg_leaves (p: parameters) (img: Image.image) (num, xs, ys, sizes) : Word8Array.array =
         let
-            val {r,  ...} = p
-            val c = #c img
-            val per = r * r * c
+            val r = #r p
+            val per = r * r * #c img
             val tok = Word8Array.array (num * per, 0w0)
         in
             loop (0, num) (fn i =>
-                let
-                    val x = Array.sub (xs, i)
-                    val y = Array.sub (ys, i)
-                    val s = Array.sub (sizes, i)
-                    val f = s div r
-                in
-                    if s mod r <> 0 then
-                        Word8Vector.appi (fn (j, v) => Word8Array.update (tok, i * per + j, v))
-                            (Tokenizer.tokenOf img r (x, y, s))
-                    else loop (0, r) (fn t_y =>
-                        loop (0, r) (fn t_x =>
-                            loop (0, c) (fn ch =>
-                                let
-                                    val sum = ref 0
-                                in
-                                    loop (0, f) (fn d_y =>
-                                        loop (0, f) (fn d_x =>
-                                            sum := !sum + Image.channel img (x + t_x * f + d_x, y + t_y * f + d_y, ch)));
-                                    Word8Array.update (tok, i * per + (t_y * r + t_x) * c + ch,
-                                       Word8.fromInt (Int.quot (!sum, f * f)))
-                                end)))
-                end);
+                Word8Vector.appi (fn (j, v) => Word8Array.update (tok, i * per + j, v))
+                    (Tokenizer.tokenOf img r (Array.sub (xs, i), Array.sub (ys, i), Array.sub (sizes, i))));
             tok
         end
 
